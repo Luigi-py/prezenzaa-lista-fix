@@ -39,3 +39,5 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+prezenzaa-vlista-firebase-adminsdk-fbsvc-598ec046d2.json

@@ -1,65 +1,135 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { motion, AnimatePresence } from "framer-motion";
+import { User, GraduationCap, ArrowRight } from "lucide-react";
+import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
+import { Card } from "@/components/ui/Card";
+import { login } from "@/actions/auth";
+
+export default function LoginPage() {
+  const [role, setRole] = useState<"student" | "teacher">("student");
+  const [loading, setLoading] = useState(false);
+  const router = useRouter();
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+
+    const formData = new FormData(e.currentTarget as HTMLFormElement);
+    let identifier = "";
+    let codeOrPassword = "";
+    let matricula = "";
+
+    if (role === "student") {
+        identifier = formData.get("email") as string;
+        codeOrPassword = formData.get("password") as string;
+        matricula = formData.get("matricula") as string;
+    } else {
+        identifier = formData.get("email") as string;
+        codeOrPassword = formData.get("password") as string;
+    }
+
+    const result = await login(role, identifier, codeOrPassword, matricula);
+    
+    if (result.success) {
+        if (role === "student") {
+            // If student logged in with a class code, pass it to the dashboard via URL
+            const params = new URLSearchParams();
+            if (codeOrPassword) params.set("code", codeOrPassword);
+            router.push(`/student?${params.toString()}`);
+        } else {
+            router.push("/teacher");
+        }
+    } else {
+        alert(result.message || "Login falhou.");
+    }
+    setLoading(false);
+  };
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <div className="min-h-screen w-full bg-gray-50 flex items-center justify-center p-4">
+      <div className="w-full max-w-md">
+        <div className="text-center mb-8">
+          <h1 className="text-4xl font-bold tracking-tighter text-gray-900 mb-2">Prezenzaa</h1>
+          <p className="text-gray-500">Autonomous Attendance Protocol</p>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+
+        <div className="flex bg-gray-200 p-1 rounded-xl mb-6">
+          <button
+            type="button"
+            onClick={() => setRole("student")}
+            className={`flex-1 flex items-center justify-center py-2.5 text-sm font-medium rounded-lg transition-all ${
+              role === "student" ? "bg-white text-blue-600 shadow-sm" : "text-gray-600 hover:text-gray-900"
+            }`}
           >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+            <User className="w-4 h-4 mr-2" />
+            Student
+          </button>
+          <button
+            type="button"
+            onClick={() => setRole("teacher")}
+            className={`flex-1 flex items-center justify-center py-2.5 text-sm font-medium rounded-lg transition-all ${
+              role === "teacher" ? "bg-white text-blue-600 shadow-sm" : "text-gray-600 hover:text-gray-900"
+            }`}
           >
-            Documentation
-          </a>
+            <GraduationCap className="w-4 h-4 mr-2" />
+            Teacher
+          </button>
         </div>
-      </main>
+
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={role}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            transition={{ duration: 0.2 }}
+          >
+            <Card>
+              <form onSubmit={handleLogin} className="space-y-4">
+                {role === "student" ? (
+                  <>
+                    <Input name="email" label="Email" type="email" placeholder="aluno@exemplo.com" required autoFocus />
+                    <Input name="matricula" label="Matrícula (Opcional se já cadastrado)" placeholder="Obrigatório no 1º acesso" />
+                    <Input name="password" label="Senha" type="password" placeholder="••••••••" required />
+                    <div className="text-center text-sm text-gray-500 my-2">- OU -</div>
+                    <Button 
+                        type="button" 
+                        variant="outline" 
+                        className="w-full bg-white hover:bg-gray-50 text-gray-700 border-gray-300"
+                        onClick={() => alert("Login com Google em breve!")}
+                    >
+                        <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" className="w-4 h-4 mr-2" alt="Google" />
+                        Entrar com Google
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <Input name="email" label="Email Institucional" type="email" placeholder="prof@prezenzaa.com" required autoFocus />
+                    <Input name="password" label="Senha" type="password" placeholder="••••••••" required />
+                  </>
+                )}
+
+                <Button type="submit" className="w-full" isLoading={loading}>
+                  {role === "student" ? "Entrar" : "Acessar Dashboard"}
+                  {!loading && <ArrowRight className="ml-2 w-4 h-4" />}
+                </Button>
+
+                {role === "student" && (
+                  <div className="mt-4 pt-4 border-t border-gray-100 text-center">
+                    <p className="text-xs text-gray-400">
+                      Ao entrar, sua localização será verificada.
+                    </p>
+                  </div>
+                )}
+              </form>
+            </Card>
+          </motion.div>
+        </AnimatePresence>
+      </div>
     </div>
   );
 }
