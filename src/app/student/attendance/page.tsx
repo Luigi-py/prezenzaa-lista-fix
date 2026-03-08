@@ -1,0 +1,190 @@
+"use client";
+
+import { useState, useEffect } from "react";
+import { CheckCircle, XCircle, AlertTriangle, Calendar, ChevronDown, ChevronUp, FileText } from "lucide-react";
+import { Card } from "@/components/ui/Card";
+import { motion, AnimatePresence } from "framer-motion";
+
+interface AttendanceRecord {
+    id: string;
+    date: string;
+    subject: string;
+    status: "present" | "absent" | "justified";
+    justification?: string;
+}
+
+interface AttendanceSummary {
+    subject: string;
+    totalClasses: number;
+    absences: number;
+    presences: number; // Added field
+    percentage: number;
+    status: "ok" | "warning" | "critical";
+    history: AttendanceRecord[];
+}
+
+export default function AttendancePage() {
+    const [summaries, setSummaries] = useState<AttendanceSummary[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [expandedSubject, setExpandedSubject] = useState<string | null>(null);
+
+    useEffect(() => {
+        fetchAttendance();
+    }, []);
+
+    const fetchAttendance = async () => {
+        try {
+            const res = await fetch("/api/v1/student/attendance");
+            if (!res.ok) throw new Error("Falha ao carregar frequência");
+            const json = await res.json();
+            setSummaries(json.data);
+        } catch (error) {
+            console.error(error);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const getStatusColor = (status: string) => {
+        switch (status) {
+            case "ok": return "text-green-600 bg-green-50 border-green-200";
+            case "warning": return "text-yellow-600 bg-yellow-50 border-yellow-200";
+            case "critical": return "text-red-600 bg-red-50 border-red-200";
+            default: return "text-gray-600 bg-gray-50 border-gray-200";
+        }
+    };
+
+    return (
+        <div className="space-y-6">
+            <div className="flex flex-col md:flex-row justify-between items-center gap-4">
+                <div>
+                    <h1 className="text-2xl font-bold text-gray-900">Histórico de Frequência</h1>
+                    <p className="text-gray-500">Monitore suas presenças e evite reprovações por falta.</p>
+                </div>
+                
+                <div className="flex gap-2">
+                    <button className="flex items-center px-4 py-2 bg-white border border-gray-200 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-50 shadow-sm">
+                        <FileText className="w-4 h-4 mr-2" /> Exportar Relatório
+                    </button>
+                </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <Card className="p-6 border-l-4 border-l-green-500">
+                    <div className="flex justify-between items-start">
+                        <div>
+                            <p className="text-sm font-medium text-gray-500">Presença Geral</p>
+                            <h3 className="text-3xl font-bold text-gray-900 mt-2">92%</h3>
+                        </div>
+                        <div className="p-3 bg-green-50 rounded-lg text-green-600">
+                            <CheckCircle className="w-6 h-6" />
+                        </div>
+                    </div>
+                </Card>
+                
+                <Card className="p-6 border-l-4 border-l-red-500">
+                    <div className="flex justify-between items-start">
+                        <div>
+                            <p className="text-sm font-medium text-gray-500">Total de Faltas</p>
+                            <h3 className="text-3xl font-bold text-gray-900 mt-2">12</h3>
+                        </div>
+                        <div className="p-3 bg-red-50 rounded-lg text-red-600">
+                            <XCircle className="w-6 h-6" />
+                        </div>
+                    </div>
+                </Card>
+
+                <Card className="p-6 border-l-4 border-l-yellow-500">
+                    <div className="flex justify-between items-start">
+                        <div>
+                            <p className="text-sm font-medium text-gray-500">Em Risco</p>
+                            <h3 className="text-3xl font-bold text-gray-900 mt-2">1</h3>
+                        </div>
+                        <div className="p-3 bg-yellow-50 rounded-lg text-yellow-600">
+                            <AlertTriangle className="w-6 h-6" />
+                        </div>
+                    </div>
+                    <p className="text-xs text-gray-500 mt-2">Disciplinas abaixo de 75%</p>
+                </Card>
+            </div>
+
+            <div className="space-y-4">
+                {summaries.map((summary) => (
+                    <Card key={summary.subject} className="overflow-hidden transition-shadow hover:shadow-md">
+                        <div 
+                            className="p-6 flex flex-col md:flex-row items-center justify-between cursor-pointer"
+                            onClick={() => setExpandedSubject(expandedSubject === summary.subject ? null : summary.subject)}
+                        >
+                            <div className="flex-1">
+                                <h3 className="text-lg font-bold text-gray-900">{summary.subject}</h3>
+                                <div className="flex items-center text-sm text-gray-500 mt-1 space-x-4">
+                            <span>Aulas: {summary.totalClasses}</span>
+                            <span className="text-green-600 font-medium">Presenças: {summary.presences || 0}</span>
+                            <span className="text-red-500 font-medium">Faltas: {summary.absences}</span>
+                        </div>
+                            </div>
+
+                            <div className="flex items-center gap-6 mt-4 md:mt-0 w-full md:w-auto justify-between md:justify-end">
+                                <div className="text-right">
+                                    <span className="block text-xs text-gray-500 uppercase font-bold">Frequência</span>
+                                    <span className={`text-2xl font-bold ${
+                                        summary.percentage >= 75 ? 'text-green-600' : 'text-red-600'
+                                    }`}>
+                                        {summary.percentage}%
+                                    </span>
+                                </div>
+                                
+                                {summary.percentage < 75 && (
+                                    <div className="px-3 py-1 bg-red-100 text-red-700 rounded-full text-xs font-bold flex items-center">
+                                        <AlertTriangle className="w-3 h-3 mr-1" /> REPROVADO
+                                    </div>
+                                )}
+
+                                <div className="text-gray-400">
+                                    {expandedSubject === summary.subject ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
+                                </div>
+                            </div>
+                        </div>
+
+                        <AnimatePresence>
+                            {expandedSubject === summary.subject && (
+                                <motion.div 
+                                    initial={{ height: 0, opacity: 0 }}
+                                    animate={{ height: "auto", opacity: 1 }}
+                                    exit={{ height: 0, opacity: 0 }}
+                                    className="bg-gray-50 border-t border-gray-100"
+                                >
+                                    <div className="p-6">
+                                        <h4 className="text-sm font-bold text-gray-700 mb-4 uppercase tracking-wide">Registro Diário</h4>
+                                        
+                                        {summary.history.length === 0 ? (
+                                            <p className="text-sm text-gray-500 italic">Sem registros detalhados.</p>
+                                        ) : (
+                                            <div className="space-y-2">
+                                                {summary.history.map((record) => (
+                                                    <div key={record.id} className="flex items-center justify-between p-3 bg-white rounded-lg border border-gray-100">
+                                                        <div className="flex items-center">
+                                                            <Calendar className="w-4 h-4 text-gray-400 mr-3" />
+                                                            <span className="text-sm font-medium text-gray-900">{new Date(record.date).toLocaleDateString()}</span>
+                                                        </div>
+                                                        
+                                                        <span className={`text-xs font-bold px-2 py-1 rounded-full uppercase ${
+                                                            record.status === 'present' ? 'bg-green-100 text-green-700' : 
+                                                            record.status === 'justified' ? 'bg-yellow-100 text-yellow-700' : 'bg-red-100 text-red-700'
+                                                        }`}>
+                                                            {record.status === 'present' ? 'Presente' : record.status === 'justified' ? 'Justificado' : 'Falta'}
+                                                        </span>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </div>
+                                </motion.div>
+                            )}
+                        </AnimatePresence>
+                    </Card>
+                ))}
+            </div>
+        </div>
+    );
+}

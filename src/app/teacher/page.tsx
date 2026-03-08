@@ -1,16 +1,17 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Plus, Users, Upload, Monitor, MapPin, MessageCircle, X, Settings } from "lucide-react";
+import { Plus, Users, Upload, Monitor, MapPin, MessageCircle, X, Settings, Trophy, Award } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { createSession, getClasses, closeSession, ClassData, importStudentsFromCSV, createClass } from "@/actions/teacher";
 import Papa from "papaparse";
 import { useRouter } from "next/navigation";
+import { motion, AnimatePresence } from "framer-motion";
 
 export default function TeacherDashboard() {
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true); // Initial loading true
   const [activeSession, setActiveSession] = useState<{ id: string; pin: string } | null>(null);
   const [classes, setClasses] = useState<ClassData[]>([]);
   const [selectedClassId, setSelectedClassId] = useState<string | null>(null);
@@ -20,12 +21,24 @@ export default function TeacherDashboard() {
   
   // Create Class Modal State
   const [isCreateClassModalOpen, setIsCreateClassModalOpen] = useState(false);
-  const [newClassName, setNewClassName] = useState("");
   const [creatingClass, setCreatingClass] = useState(false);
+  
+  // Form Data matching the requested image layout
+  const [formData, setFormData] = useState({
+      name: "",
+      subject: "",
+      period: "2024.1",
+      year: new Date().getFullYear(),
+      gamification: {
+          enabled: false,
+          pointsPerAttendance: 10,
+          badgesEnabled: true
+      }
+  });
 
   useEffect(() => {
     // Load classes
-    setLoading(true);
+    // setLoading(true); // Removed to avoid sync setState warning
     getClasses("teacher-123")
       .then(setClasses)
       .catch((err) => {
@@ -90,15 +103,24 @@ export default function TeacherDashboard() {
 
   const handleCreateClass = async (e: React.FormEvent) => {
       e.preventDefault();
-      if (!newClassName.trim()) return;
+      if (!formData.name.trim()) return;
 
       setCreatingClass(true);
-      const result = await createClass("teacher-123", newClassName);
+      // Call createClass with the full object
+      const result = await createClass("teacher-123", formData);
       
       if (result.success && result.class) {
-          setClasses(prev => [...prev, result.class!]);
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          setClasses(prev => [...prev, result.class as any]);
           setIsCreateClassModalOpen(false);
-          setNewClassName("");
+          // Reset form
+          setFormData({
+              name: "",
+              subject: "",
+              period: "2024.1",
+              year: new Date().getFullYear(),
+              gamification: { enabled: false, pointsPerAttendance: 10, badgesEnabled: true }
+          });
       } else {
           alert(result.message || "Erro ao criar turma.");
       }
@@ -122,11 +144,11 @@ export default function TeacherDashboard() {
               }).filter(s => s.matricula && s.email); // Basic validation
 
               if (students.length === 0) {
-                  alert("Nenhum aluno válido encontrado no CSV. Verifique as colunas (matricula, name, email).");
+                  alert("Nenhum estudante válido encontrado no CSV. Verifique as colunas (matricula, name, email).");
                   return;
               }
 
-              if (confirm(`Importar ${students.length} alunos para esta turma?`)) {
+              if (confirm(`Importar ${students.length} estudantes para esta turma?`)) {
                   try {
                     const res = await importStudentsFromCSV(classId, students);
                     alert(`Importação concluída! ${res.results.length} processados.`);
@@ -190,7 +212,7 @@ export default function TeacherDashboard() {
                       {cls.name}
                       <Settings className="w-4 h-4 text-gray-400" />
                   </h3>
-                  <p className="text-sm text-gray-500">{cls.studentsCount} Alunos</p>
+                  <p className="text-sm text-gray-500">{cls.studentsCount} Estudantes</p>
                 </div>
                 <div className="bg-blue-100 text-blue-800 p-2 rounded-lg ml-2">
                   <Users className="w-5 h-5" />
@@ -279,31 +301,134 @@ export default function TeacherDashboard() {
         </Card>
       </div>
 
-      {/* Create Class Modal */}
+      {/* Create Class Modal - Full Form */}
       {isCreateClassModalOpen && (
           <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-              <div className="bg-white rounded-xl shadow-xl w-full max-w-md overflow-hidden">
+              <div className="bg-white rounded-xl shadow-xl w-full max-w-lg overflow-hidden max-h-[90vh] overflow-y-auto">
                   <div className="flex justify-between items-center p-4 border-b">
                       <h3 className="text-lg font-bold">Nova Turma</h3>
                       <button onClick={() => setIsCreateClassModalOpen(false)} className="text-gray-500 hover:text-gray-700">
                           <X className="w-5 h-5" />
                       </button>
                   </div>
-                  <form onSubmit={handleCreateClass} className="p-4 space-y-4">
-                      <Input 
-                          label="Nome da Turma" 
-                          placeholder="Ex: Inteligência Artificial" 
-                          value={newClassName}
-                          onChange={(e) => setNewClassName(e.target.value)}
-                          required
-                          autoFocus
-                      />
-                      <div className="flex justify-end gap-2 pt-2">
+                  <form onSubmit={handleCreateClass} className="p-6 space-y-4">
+                      {/* Name */}
+                      <div>
+                          <label className="block text-sm font-medium text-gray-700 mb-1">Nome da Turma *</label>
+                          <Input 
+                              placeholder="Ex: Turma A - Manhã" 
+                              value={formData.name}
+                              onChange={(e) => setFormData({...formData, name: e.target.value})}
+                              required
+                              autoFocus
+                          />
+                      </div>
+
+                      {/* Subject */}
+                      <div>
+                          <label className="block text-sm font-medium text-gray-700 mb-1">Disciplina *</label>
+                          <Input 
+                              placeholder="Ex: Matemática" 
+                              value={formData.subject}
+                              onChange={(e) => setFormData({...formData, subject: e.target.value})}
+                              required
+                          />
+                      </div>
+
+                      {/* Period & Year */}
+                      <div className="grid grid-cols-2 gap-4">
+                          <div>
+                              <label className="block text-sm font-medium text-gray-700 mb-1">Período *</label>
+                              <Input 
+                                  placeholder="2024.1" 
+                                  value={formData.period}
+                                  onChange={(e) => setFormData({...formData, period: e.target.value})}
+                                  required
+                              />
+                          </div>
+                          <div>
+                              <label className="block text-sm font-medium text-gray-700 mb-1">Ano *</label>
+                              <Input 
+                                  type="number" 
+                                  value={formData.year}
+                                  onChange={(e) => setFormData({...formData, year: Number(e.target.value)})}
+                                  required
+                              />
+                          </div>
+                      </div>
+
+                      {/* Divider */}
+                      <hr className="border-gray-100 my-4" />
+
+                      {/* Gamification Section */}
+                      <div>
+                          <h3 className="font-bold text-gray-900 flex items-center gap-2 mb-3">
+                              <Trophy className="w-4 h-4 text-yellow-500" />
+                              Configurações de Gamificação
+                          </h3>
+                          
+                          <div className="bg-gray-50 p-4 rounded-lg">
+                              <label className="flex items-center space-x-2 cursor-pointer mb-2">
+                                  <input 
+                                      type="checkbox" 
+                                      checked={formData.gamification.enabled}
+                                      onChange={e => setFormData({
+                                          ...formData, 
+                                          gamification: { ...formData.gamification, enabled: e.target.checked }
+                                      })}
+                                      className="rounded text-blue-600 focus:ring-blue-500 h-4 w-4"
+                                  />
+                                  <span className="text-sm font-medium text-gray-900">Habilitar Gamificação</span>
+                              </label>
+
+                              <AnimatePresence>
+                                  {formData.gamification.enabled && (
+                                      <motion.div 
+                                          initial={{ opacity: 0, height: 0 }}
+                                          animate={{ opacity: 1, height: "auto" }}
+                                          exit={{ opacity: 0, height: 0 }}
+                                          className="space-y-3 pl-6 border-l-2 border-gray-200 mt-2 overflow-hidden"
+                                      >
+                                          <div>
+                                              <label className="block text-xs font-medium text-gray-500 mb-1">Pontos por Presença</label>
+                                              <Input 
+                                                  type="number" 
+                                                  min={0} 
+                                                  value={formData.gamification.pointsPerAttendance}
+                                                  onChange={e => setFormData({
+                                                      ...formData,
+                                                      gamification: { ...formData.gamification, pointsPerAttendance: Number(e.target.value) }
+                                                  })}
+                                                  className="bg-white h-8"
+                                              />
+                                          </div>
+                                          
+                                          <label className="flex items-center space-x-2 cursor-pointer">
+                                              <input 
+                                                  type="checkbox" 
+                                                  checked={formData.gamification.badgesEnabled}
+                                                  onChange={e => setFormData({
+                                                      ...formData, 
+                                                      gamification: { ...formData.gamification, badgesEnabled: e.target.checked }
+                                                  })}
+                                                  className="rounded text-blue-600 focus:ring-blue-500 h-4 w-4"
+                                              />
+                                              <span className="text-sm text-gray-700 flex items-center gap-1">
+                                                  <Award className="w-3 h-3" /> Permitir Badges
+                                              </span>
+                                          </label>
+                                      </motion.div>
+                                  )}
+                              </AnimatePresence>
+                          </div>
+                      </div>
+
+                      <div className="flex justify-end gap-2 pt-4 border-t mt-4">
                           <Button type="button" variant="ghost" onClick={() => setIsCreateClassModalOpen(false)}>
                               Cancelar
                           </Button>
                           <Button type="submit" isLoading={creatingClass}>
-                              Criar Turma
+                              Salvar Turma
                           </Button>
                       </div>
                   </form>

@@ -4,11 +4,12 @@ import { useState, useEffect, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { 
   ArrowLeft, Users, FileText, BarChart2, Plus, Upload, 
-  Trash2, File, Image as ImageIcon, Video, Link as LinkIcon, Settings
+  Trash2, File, Image as ImageIcon, Video, Link as LinkIcon, Settings, Eye, EyeOff
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
+import ClassReports from "@/components/teacher/ClassReports";
 import { 
   getClassDetails, 
   addStudentToClass, 
@@ -19,13 +20,11 @@ import {
   deleteMaterial, 
   updateClassSettings,
   deleteClass,
+  removeStudentFromClass,
+  toggleMaterialVisibility,
   Material 
 } from "@/actions/teacher";
 import Papa from "papaparse";
-import { 
-  LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, 
-  PieChart, Pie, Cell, Legend 
-} from "recharts";
 
 interface Student {
     name: string;
@@ -65,24 +64,131 @@ export default function ClassDetailsPage() {
   const [materials, setMaterials] = useState<Material[]>([]);
   const [isAddMaterialOpen, setIsAddMaterialOpen] = useState(false);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const [newMaterial, setNewMaterial] = useState({ title: "", type: "pdf" as any, url: "" });
+  const [newMaterial, setNewMaterial] = useState({ title: "", type: "pdf" as any, url: "", targetMatricula: "", classDate: new Date().toISOString().split('T')[0], isVisible: true });
+  const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+
+      if (file.size > 50 * 1024 * 1024) {
+          alert("O arquivo excede o limite de 50MB.");
+          return;
+      }
+
+      setUploading(true);
+      setUploadProgress(0);
+
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("classId", classId);
+
+      try {
+          const res = await fetch("/api/v1/upload", {
+              method: "POST",
+              body: formData
+          });
+
+          if (!res.ok) {
+              const err = await res.json();
+              throw new Error(err.message || "Erro no upload");
+          }
+
+          const data = await res.json();
+          setNewMaterial(prev => ({
+              ...prev,
+              url: data.url,
+              title: prev.title || file.name, // Auto-fill title if empty
+              type: file.name.endsWith('.pdf') ? 'pdf' : 'link' // Default fallback
+          }));
+          setUploadProgress(100);
+          alert("Upload concluído com sucesso!");
+      } catch (error) {
+          console.error(error);
+          alert("Erro ao fazer upload do arquivo.");
+      } finally {
+          setUploading(false);
+      }
+  };
 
   // Settings State
-  const [settings, setSettings] = useState({ description: "", schedule: "", room: "" });
+  const [settings, setSettings] = useState({ 
+      description: "", 
+      schedule: "", 
+      room: "", 
+      teacherName: "",
+      syllabus: {
+          content: "",
+          objectives: "",
+          bibliographyBasic: "",
+          bibliographyComplementary: ""
+      },
+      totalClasses: "" // Added totalClasses
+  });
   const [savingSettings, setSavingSettings] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
+
+  // Grades State
+  const [isGradeModalOpen, setIsGradeModalOpen] = useState(false);
+  const [selectedStudentForGrade, setSelectedStudentForGrade] = useState<Student | null>(null);
+  const [gradeForm, setGradeForm] = useState({ title: "Atividade", score: "", observation: "" });
+  const [savingGrade, setSavingGrade] = useState(false);
+
+  const handleOpenGradeModal = (student: Student) => {
+      setSelectedStudentForGrade(student);
+      setGradeForm({ title: "Atividade", score: "", observation: "" });
+      setIsGradeModalOpen(true);
+  };
+
+  const handleSaveGrade = async (e: React.FormEvent) => {
+      e.preventDefault();
+      if (!selectedStudentForGrade) return;
+
+      setSavingGrade(true);
+      try {
+          const res = await fetch(`/api/v1/classes/${classId}/grades`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                  studentId: selectedStudentForGrade.uid || selectedStudentForGrade.matricula, // Prefer UID if available
+                  studentName: selectedStudentForGrade.name,
+                  ...gradeForm
+              })
+          });
+
+          if (res.ok) {
+              alert("Nota lançada com sucesso!");
+              setIsGradeModalOpen(false);
+              setGradeForm({ title: "Atividade", score: "", observation: "" });
+          } else {
+              const err = await res.json();
+              alert(err.message || "Erro ao lançar nota.");
+          }
+      } catch (error) {
+          console.error(error);
+          alert("Erro de conexão.");
+      } finally {
+          setSavingGrade(false);
+      }
+  };
 
   const loadData = useCallback(async () => {
     setLoading(true);
     const data = await getClassDetails(classId);
     if (data) {
-        setClassData(data);
-        setStudents((data.students as Student[]) || []);
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const classData = data as any;
+        setClassData(classData);
+        setStudents((classData.students as Student[]) || []);
         setSettings({
-            description: data.description || "",
-            schedule: data.schedule || "",
-            room: data.room || ""
+            description: classData.description || "",
+            schedule: classData.schedule || "",
+            room: classData.room || "",
+            teacherName: classData.teacherName || "",
+            syllabus: classData.syllabus || { content: "", objectives: "", bibliographyBasic: "", bibliographyComplementary: "" },
+            totalClasses: classData.totalClasses || ""
         });
     }
     
@@ -106,13 +212,13 @@ export default function ClassDetailsPage() {
       e.preventDefault();
       const res = await addStudentToClass(classId, newStudent);
       if (res.success) {
-          alert("Aluno adicionado com sucesso!");
+          alert("Estudante adicionado com sucesso!");
           setStudents(prev => [...prev, { ...newStudent, uid: "temp-" + Date.now() }]); // Optimistic update
           setIsAddStudentOpen(false);
           setNewStudent({ name: "", matricula: "", email: "" });
           loadData(); // Refresh to be sure
       } else {
-          alert("Erro ao adicionar aluno.");
+          alert("Erro ao adicionar estudante.");
       }
   };
 
@@ -136,12 +242,23 @@ export default function ClassDetailsPage() {
                   alert(`Importação concluída: ${res.results.length} processados.`);
                   loadData();
               } else {
-                  alert("Nenhum aluno válido encontrado.");
+                  alert("Nenhum estudante válido encontrado.");
               }
               setImporting(false);
           }
       });
       e.target.value = "";
+  };
+
+  const handleDeleteStudent = async (matricula: string) => {
+      if (confirm("Tem certeza que deseja remover este estudante da turma?")) {
+          const res = await removeStudentFromClass(classId, matricula);
+          if (res.success) {
+              setStudents(prev => prev.filter(s => s.matricula !== matricula));
+          } else {
+              alert(res.message || "Erro ao remover estudante.");
+          }
+      }
   };
 
   // --- Material Handlers ---
@@ -151,7 +268,7 @@ export default function ClassDetailsPage() {
       if (res.success && res.material) {
           setMaterials(prev => [res.material!, ...prev]);
           setIsAddMaterialOpen(false);
-          setNewMaterial({ title: "", type: "pdf", url: "" });
+          setNewMaterial({ title: "", type: "pdf", url: "", targetMatricula: "", classDate: new Date().toISOString().split('T')[0], isVisible: true });
       }
   };
 
@@ -162,11 +279,33 @@ export default function ClassDetailsPage() {
       }
   };
 
+  const handleToggleVisibility = async (materialId: string, currentStatus: boolean) => {
+      // Optimistic update
+      setMaterials(prev => prev.map(m => m.id === materialId ? { ...m, isVisible: !currentStatus } : m));
+      
+      const res = await toggleMaterialVisibility(classId, materialId, !currentStatus, "teacher-123"); // Assuming teacher-123 or get real ID
+      if (!res.success) {
+          // Revert if failed
+          setMaterials(prev => prev.map(m => m.id === materialId ? { ...m, isVisible: currentStatus } : m));
+          alert("Erro ao alterar visibilidade.");
+      }
+  };
+
   // --- Settings Handler ---
   const handleSaveSettings = async (e: React.FormEvent) => {
       e.preventDefault();
+      
+      const total = Number(settings.totalClasses);
+      if (!total || total < 1 || total > 365) {
+          alert("O número total de aulas deve ser entre 1 e 365.");
+          return;
+      }
+
       setSavingSettings(true);
-      const res = await updateClassSettings(classId, settings);
+      const res = await updateClassSettings(classId, {
+          ...settings,
+          totalClasses: total // Ensure it's number
+      });
       if (res.success) {
           alert("Configurações salvas com sucesso!");
       } else {
@@ -200,11 +339,11 @@ export default function ClassDetailsPage() {
         <div className="flex justify-between items-end">
             <div>
                 <h1 className="text-3xl font-bold text-gray-900">{classData.className}</h1>
-                <p className="text-gray-500">{students.length} Alunos Matriculados</p>
+                <p className="text-gray-500">{students.length} Estudantes Matriculados</p>
             </div>
             <div className="flex gap-2">
                 <Button variant={activeTab === "students" ? "primary" : "ghost"} onClick={() => setActiveTab("students")}>
-                    <Users className="w-4 h-4 mr-2" /> Alunos
+                    <Users className="w-4 h-4 mr-2" /> Estudantes
                 </Button>
                 <Button variant={activeTab === "analytics" ? "primary" : "ghost"} onClick={() => setActiveTab("analytics")}>
                     <BarChart2 className="w-4 h-4 mr-2" /> Relatórios
@@ -226,7 +365,7 @@ export default function ClassDetailsPage() {
         {activeTab === "students" && (
             <Card className="p-6">
                 <div className="flex justify-between items-center mb-6">
-                    <h2 className="text-xl font-bold">Lista de Alunos</h2>
+                    <h2 className="text-xl font-bold">Lista de Estudantes</h2>
                     <div className="flex gap-2">
                         <div className="relative">
                             <input 
@@ -243,7 +382,7 @@ export default function ClassDetailsPage() {
                         </div>
                         <Button onClick={() => setIsAddStudentOpen(true)}>
                             <Plus className="w-4 h-4 mr-2" />
-                            Adicionar Aluno
+                            Adicionar Estudante
                         </Button>
                     </div>
                 </div>
@@ -265,7 +404,18 @@ export default function ClassDetailsPage() {
                                     <td className="py-3 text-gray-500 font-mono text-sm">{student.matricula}</td>
                                     <td className="py-3 text-gray-500">{student.email}</td>
                                     <td className="py-3 text-right">
-                                        <button className="text-gray-400 hover:text-red-500 p-1">
+                                        <button 
+                                            onClick={() => handleOpenGradeModal(student)}
+                                            className="text-gray-400 hover:text-blue-500 p-1 mr-2"
+                                            title="Lançar Nota"
+                                        >
+                                            <FileText className="w-4 h-4" />
+                                        </button>
+                                        <button 
+                                            onClick={() => handleDeleteStudent(student.matricula)}
+                                            className="text-gray-400 hover:text-red-500 p-1"
+                                            title="Remover Estudante"
+                                        >
                                             <Trash2 className="w-4 h-4" />
                                         </button>
                                     </td>
@@ -274,7 +424,7 @@ export default function ClassDetailsPage() {
                             {students.length === 0 && (
                                 <tr>
                                     <td colSpan={4} className="py-8 text-center text-gray-400">
-                                        Nenhum aluno cadastrado.
+                                        Nenhum estudante cadastrado.
                                     </td>
                                 </tr>
                             )}
@@ -285,54 +435,8 @@ export default function ClassDetailsPage() {
         )}
 
         {/* ANALYTICS TAB */}
-        {activeTab === "analytics" && analytics && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <Card className="p-6">
-                    <h3 className="text-lg font-bold mb-4">Tendência de Presença</h3>
-                    <div className="h-64">
-                        <ResponsiveContainer width="100%" height="100%">
-                            <LineChart data={analytics.history}>
-                                <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                                <XAxis dataKey="date" />
-                                <YAxis />
-                                <Tooltip />
-                                <Line type="monotone" dataKey="present" stroke="#3b82f6" strokeWidth={2} name="Presentes" />
-                                <Line type="monotone" dataKey="absent" stroke="#ef4444" strokeWidth={2} name="Ausentes" />
-                            </LineChart>
-                        </ResponsiveContainer>
-                    </div>
-                </Card>
-
-                <Card className="p-6">
-                    <h3 className="text-lg font-bold mb-4">Taxa de Presença Geral</h3>
-                    <div className="h-64 flex items-center justify-center">
-                        <ResponsiveContainer width="100%" height="100%">
-                            <PieChart>
-                                <Pie
-                                    data={analytics.distribution}
-                                    cx="50%"
-                                    cy="50%"
-                                    innerRadius={60}
-                                    outerRadius={80}
-                                    paddingAngle={5}
-                                    dataKey="value"
-                                >
-                                    {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-                                    {analytics.distribution.map((entry: any, index: number) => (
-                                        <Cell key={`cell-${index}`} fill={index === 0 ? "#22c55e" : "#ef4444"} />
-                                    ))}
-                                </Pie>
-                                <Tooltip />
-                                <Legend verticalAlign="bottom" height={36}/>
-                            </PieChart>
-                        </ResponsiveContainer>
-                    </div>
-                    <div className="text-center mt-[-40px]">
-                        <p className="text-3xl font-bold text-gray-900">{analytics.attendanceRate}%</p>
-                        <p className="text-sm text-gray-500">Comparecimento Médio</p>
-                    </div>
-                </Card>
-            </div>
+        {activeTab === "analytics" && (
+            <ClassReports classId={classId} />
         )}
 
         {/* MATERIALS TAB */}
@@ -346,29 +450,62 @@ export default function ClassDetailsPage() {
                     </Button>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {materials.map((material) => (
-                        <div key={material.id} className="border rounded-xl p-4 hover:shadow-md transition-shadow bg-white flex items-start justify-between group">
-                            <div className="flex items-start">
-                                <div className="p-2 bg-blue-50 text-blue-600 rounded-lg mr-3">
-                                    {material.type === 'pdf' && <File className="w-6 h-6" />}
-                                    {material.type === 'image' && <ImageIcon className="w-6 h-6" />}
-                                    {material.type === 'video' && <Video className="w-6 h-6" />}
-                                    {material.type === 'link' && <LinkIcon className="w-6 h-6" />}
-                                </div>
-                                <div>
-                                    <h4 className="font-semibold text-gray-900 line-clamp-1" title={material.title}>{material.title}</h4>
-                                    <p className="text-xs text-gray-500 mt-1">
-                                        {new Date(material.createdAt).toLocaleDateString()}
-                                    </p>
-                                </div>
+                <div className="flex flex-col gap-6">
+                    {/* Group by Date */}
+                    {Object.entries(materials.reduce((acc, material) => {
+                        const date = material.classDate || "Sem data";
+                        if (!acc[date]) acc[date] = [];
+                        acc[date].push(material);
+                        return acc;
+                    }, {} as Record<string, Material[]>)).sort((a, b) => b[0].localeCompare(a[0])).map(([date, mats]) => (
+                        <div key={date}>
+                            <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider mb-3 pl-1 flex items-center">
+                                <span className="w-2 h-2 rounded-full bg-blue-400 mr-2"></span>
+                                {date === "Sem data" ? "Materiais Gerais" : new Date(date + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}
+                            </h3>
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                                {mats.map((material) => (
+                                    <div key={material.id} className="border rounded-xl p-4 hover:shadow-md transition-shadow bg-white flex items-start justify-between group">
+                                        <div className="flex items-start">
+                                            <div className={`p-2 rounded-lg mr-3 ${material.isVisible !== false ? "bg-blue-50 text-blue-600" : "bg-gray-100 text-gray-400"}`}>
+                                                {material.type === 'pdf' && <File className="w-6 h-6" />}
+                                                {material.type === 'image' && <ImageIcon className="w-6 h-6" />}
+                                                {material.type === 'video' && <Video className="w-6 h-6" />}
+                                                {material.type === 'link' && <LinkIcon className="w-6 h-6" />}
+                                            </div>
+                                            <div>
+                                                <h4 className={`font-semibold line-clamp-1 ${material.isVisible !== false ? "text-gray-900" : "text-gray-500 italic"}`} title={material.title}>
+                                                    {material.title} {material.isVisible === false && "(Oculto)"}
+                                                </h4>
+                                                <p className="text-xs text-gray-500 mt-1">
+                                                    Adicionado em {new Date(material.createdAt).toLocaleDateString('pt-BR')}
+                                                    {material.targetMatricula && (
+                                                        <span className="ml-2 text-blue-600 bg-blue-50 px-1 py-0.5 rounded">
+                                                            Para: {material.targetMatricula}
+                                                        </span>
+                                                    )}
+                                                </p>
+                                            </div>
+                                        </div>
+                                        <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                                            <button 
+                                                onClick={() => handleToggleVisibility(material.id, material.isVisible !== false)}
+                                                className="text-gray-400 hover:text-blue-500 p-1"
+                                                title={material.isVisible !== false ? "Ocultar" : "Mostrar"}
+                                            >
+                                                {material.isVisible !== false ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
+                                            </button>
+                                            <button 
+                                                onClick={() => handleDeleteMaterial(material.id)}
+                                                className="text-gray-400 hover:text-red-500 p-1"
+                                                title="Excluir"
+                                            >
+                                                <Trash2 className="w-4 h-4" />
+                                            </button>
+                                        </div>
+                                    </div>
+                                ))}
                             </div>
-                            <button 
-                                onClick={() => handleDeleteMaterial(material.id)}
-                                className="text-gray-400 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity"
-                            >
-                                <Trash2 className="w-4 h-4" />
-                            </button>
                         </div>
                     ))}
                     
@@ -410,6 +547,30 @@ export default function ClassDetailsPage() {
                             value={settings.room}
                             onChange={e => setSettings({...settings, room: e.target.value})}
                         />
+                        <div className="md:col-span-2">
+                            <Input 
+                                label="Nome do Professor (Exibição)" 
+                                placeholder="Nome para exibição no card do aluno"
+                                value={settings.teacherName}
+                                onChange={e => setSettings({...settings, teacherName: e.target.value})}
+                                minLength={5}
+                                maxLength={100}
+                            />
+                            <p className="text-xs text-gray-500 mt-1">Mínimo 5 caracteres. Apenas letras e espaços.</p>
+                        </div>
+                        <div className="md:col-span-2">
+                            <Input 
+                                label="Número Total de Aulas" 
+                                type="number"
+                                placeholder="Ex: 60"
+                                value={settings.totalClasses}
+                                onChange={e => setSettings({...settings, totalClasses: e.target.value})}
+                                min={1}
+                                max={365}
+                                required
+                            />
+                            <p className="text-xs text-gray-500 mt-1">Obrigatório para cálculo de frequência.</p>
+                        </div>
                     </div>
 
                     <div className="pt-4 flex justify-between border-t border-gray-100 mt-8">
@@ -455,11 +616,54 @@ export default function ClassDetailsPage() {
           </div>
       )}
 
+      {/* MODAL: GRADE */}
+      {isGradeModalOpen && selectedStudentForGrade && (
+          <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+              <div className="bg-white rounded-xl shadow-xl w-full max-w-md p-6">
+                  <h3 className="text-lg font-bold mb-2">Lançar Nota</h3>
+                  <p className="text-sm text-gray-500 mb-4">Estudante: <strong>{selectedStudentForGrade.name}</strong></p>
+                  
+                  <form onSubmit={handleSaveGrade} className="space-y-4">
+                      <Input 
+                          label="Título da Avaliação" 
+                          required 
+                          placeholder="Ex: Prova 1"
+                          value={gradeForm.title}
+                          onChange={e => setGradeForm({...gradeForm, title: e.target.value})}
+                      />
+                      <Input 
+                          label="Nota (0-10)" 
+                          type="number"
+                          required 
+                          min={0}
+                          max={10}
+                          step={0.1}
+                          value={gradeForm.score}
+                          onChange={e => setGradeForm({...gradeForm, score: e.target.value})}
+                      />
+                      <div>
+                          <label className="block text-sm font-medium text-gray-700 mb-1">Observação</label>
+                          <textarea 
+                              className="w-full rounded-lg border border-gray-300 p-3 h-24 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                              placeholder="Feedback para o aluno..."
+                              value={gradeForm.observation}
+                              onChange={e => setGradeForm({...gradeForm, observation: e.target.value})}
+                          />
+                      </div>
+                      <div className="flex justify-end gap-2 pt-2">
+                          <Button type="button" variant="ghost" onClick={() => setIsGradeModalOpen(false)}>Cancelar</Button>
+                          <Button type="submit" isLoading={savingGrade}>Salvar</Button>
+                      </div>
+                  </form>
+              </div>
+          </div>
+      )}
+
       {/* MODAL: ADD STUDENT */}
       {isAddStudentOpen && (
           <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
               <div className="bg-white rounded-xl shadow-xl w-full max-w-md p-6">
-                  <h3 className="text-lg font-bold mb-4">Novo Aluno</h3>
+                  <h3 className="text-lg font-bold mb-4">Novo Estudante</h3>
                   <form onSubmit={handleAddStudent} className="space-y-4">
                       <Input 
                           label="Nome Completo" 
@@ -476,8 +680,8 @@ export default function ClassDetailsPage() {
                       <Input 
                           label="Email" 
                           type="email" 
-                          required 
                           value={newStudent.email}
+                          placeholder="Opcional"
                           onChange={e => setNewStudent({...newStudent, email: e.target.value})}
                       />
                       <div className="flex justify-end gap-2 pt-2">
@@ -508,19 +712,68 @@ export default function ClassDetailsPage() {
                               value={newMaterial.type}
                               // eslint-disable-next-line @typescript-eslint/no-explicit-any
                               onChange={e => setNewMaterial({...newMaterial, type: e.target.value as any})}
-                          >
-                              <option value="pdf">PDF</option>
-                              <option value="image">Imagem</option>
+                      >
+                          <option value="pdf">PDF / Arquivo</option>
+                          <option value="image">Imagem</option>
                               <option value="video">Vídeo</option>
                               <option value="link">Link</option>
                           </select>
                       </div>
+
+                      {newMaterial.type === 'pdf' && (
+                          <div className="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center hover:bg-gray-50 transition-colors">
+                              <input 
+                                  type="file" 
+                                  accept=".pdf,.doc,.docx,.ppt,.pptx,.zip"
+                                  className="hidden" 
+                                  id="file-upload"
+                                  onChange={handleFileUpload}
+                                  disabled={uploading}
+                              />
+                              <label htmlFor="file-upload" className="cursor-pointer flex flex-col items-center">
+                                  <Upload className={`w-8 h-8 mb-2 ${uploading ? 'text-blue-500 animate-bounce' : 'text-gray-400'}`} />
+                                  <span className="text-sm font-medium text-gray-700">
+                                      {uploading ? "Enviando..." : "Clique para selecionar PDF ou Arquivo"}
+                                  </span>
+                                  <span className="text-xs text-gray-500 mt-1">Máx. 50MB</span>
+                              </label>
+                              {uploadProgress > 0 && uploadProgress < 100 && (
+                                  <div className="w-full bg-gray-200 rounded-full h-1.5 mt-4">
+                                      <div className="bg-blue-600 h-1.5 rounded-full" style={{ width: `${uploadProgress}%` }}></div>
+                                  </div>
+                              )}
+                          </div>
+                      )}
+
+                      <Input 
+                          label="Data da Aula" 
+                          type="date"
+                          required
+                          value={newMaterial.classDate}
+                          onChange={e => setNewMaterial({...newMaterial, classDate: e.target.value})}
+                      />
                       <Input 
                           label="URL / Arquivo (Simulado)" 
                           placeholder="http://..."
                           value={newMaterial.url}
                           onChange={e => setNewMaterial({...newMaterial, url: e.target.value})}
                       />
+                      <Input 
+                          label="Matrícula do Estudante (Opcional)" 
+                          placeholder="Ex: 2026001 (Deixe vazio para todos)"
+                          value={newMaterial.targetMatricula || ""}
+                          onChange={e => setNewMaterial({...newMaterial, targetMatricula: e.target.value})}
+                      />
+                      <div className="flex items-center space-x-2">
+                          <input 
+                              type="checkbox" 
+                              id="isVisible" 
+                              checked={newMaterial.isVisible !== false}
+                              onChange={e => setNewMaterial({...newMaterial, isVisible: e.target.checked})}
+                              className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
+                          />
+                          <label htmlFor="isVisible" className="text-sm text-gray-700">Visível para alunos</label>
+                      </div>
                       <div className="flex justify-end gap-2 pt-2">
                           <Button type="button" variant="ghost" onClick={() => setIsAddMaterialOpen(false)}>Cancelar</Button>
                           <Button type="submit">Adicionar</Button>

@@ -1,7 +1,7 @@
 import "server-only";
 import admin from "firebase-admin";
 import { join } from "path";
-import { readFileSync } from "fs";
+import { readFileSync, existsSync } from "fs";
 
 export function createFirebaseAdminApp() {
   if (admin.apps.length > 0) {
@@ -10,7 +10,7 @@ export function createFirebaseAdminApp() {
 
   const serviceAccountPath = join(process.cwd(), "prezenzaa-vlista-firebase-adminsdk-fbsvc-598ec046d2.json");
   
-  if (!require("fs").existsSync(serviceAccountPath)) {
+  if (!existsSync(serviceAccountPath)) {
     console.error("Firebase Service Account file not found at:", serviceAccountPath);
     // Fallback to avoid crash, but DB calls will fail
     throw new Error("Firebase Service Account not found. Please add the JSON file to the project root.");

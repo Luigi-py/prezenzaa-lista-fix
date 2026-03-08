@@ -30,7 +30,7 @@ function getHaversineDistance(lat1: number, lon1: number, lat2: number, lon2: nu
 export async function checkIn(data: CheckInData) {
   try {
     const { userId, accessCode, latitude, longitude } = data;
-    const headersList = headers();
+    const headersList = await headers(); // Await headers() in Next.js 15+
     const ip = headersList.get("x-forwarded-for") || "127.0.0.1";
 
     // 1. Find the session
@@ -107,13 +107,15 @@ export async function checkIn(data: CheckInData) {
     });
 
     // 6. Update Session
+    // Use arrayUnion to prevent race conditions
     await sessionDoc.ref.update({
-      presentStudents: [...(session.presentStudents || []), userId],
+      presentStudents: FieldValue.arrayUnion(userId),
     });
 
     // 7. Update User XP and get user data for notification
     const userRef = db.collection("users").doc(userId);
-    let userData: FirebaseFirestore.DocumentData | undefined = undefined;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    let userData: any = undefined;
 
     await db.runTransaction(async (t) => {
       const userDoc = await t.get(userRef);
@@ -156,8 +158,12 @@ export async function checkIn(data: CheckInData) {
       xpEarned: pointsEarned,
       badge: badgeEarned
     };
-  } catch (error) {
-    console.error("Check-in error:", error);
-    return { success: false, message: "Erro ao processar check-in." };
+  } catch (error: any) {
+    console.error("[CHECK-IN ERROR]", error);
+    // Return detailed error in dev, generic in prod
+    const errorMessage = process.env.NODE_ENV === "development" 
+        ? `Erro: ${error.message}` 
+        : "Erro ao processar check-in.";
+    return { success: false, message: errorMessage };
   }
 }

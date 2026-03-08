@@ -95,7 +95,7 @@ export default function ProjectorPage() {
         <ForceGraph2D
           graphData={data}
           nodeLabel="name"
-          nodeColor={(node: GraphNode) => node.color}
+          nodeColor={(node: any) => node.color}
           backgroundColor="#000000"
           nodeRelSize={8}
           linkColor={() => "rgba(255,255,255,0.2)"}

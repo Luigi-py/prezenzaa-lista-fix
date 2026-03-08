@@ -32,29 +32,47 @@ export default function LoginPage() {
         codeOrPassword = formData.get("password") as string;
     }
 
-    const result = await login(role, identifier, codeOrPassword, matricula);
-    
-    if (result.success) {
-        if (role === "student") {
-            // If student logged in with a class code, pass it to the dashboard via URL
-            const params = new URLSearchParams();
-            if (codeOrPassword) params.set("code", codeOrPassword);
-            router.push(`/student?${params.toString()}`);
+    try {
+        const result = await login(role, identifier, codeOrPassword, matricula);
+        console.log("Login result:", result);
+        
+        if (result.success) {
+            console.log("Login successful. Redirecting...");
+            // Use router.push for client-side navigation, ensuring cookies are respected
+            // Force a hard refresh to ensure cookies are sent if needed
+            if (role === "student") {
+                // window.location.href = "/student"; 
+                // Try Next.js router first, maybe cleaner
+                router.push("/student");
+            } else {
+                router.push("/teacher");
+            }
         } else {
-            router.push("/teacher");
+            console.warn("Login failed:", result.message);
+            alert(result.message || "Login falhou.");
         }
-    } else {
-        alert(result.message || "Login falhou.");
+    } catch (error) {
+        console.error("Login exception:", error);
+        alert("Erro ao conectar com o servidor.");
+    } finally {
+        setLoading(false);
     }
-    setLoading(false);
   };
 
   return (
     <div className="min-h-screen w-full bg-gray-50 flex items-center justify-center p-4">
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
+          <div className="flex justify-center mb-4">
+            <img 
+              src="https://coreva-normal.trae.ai/api/ide/v1/text_to_image?prompt=modern%20logo%20mark%20location%20pin%20shape%20with%20inner%20checkmark%2C%20semi-circular%20clock%20dial%20upper%20half%2C%20signal%20strokes%20right%20side%2C%20blue%20to%20cyan%20to%20green%20gradient%2C%20white%20background%2C%20minimal%20vector%20style&image_size=square" 
+              alt="Prezenzaa Logo" 
+              className="w-24 h-24 object-contain"
+            />
+          </div>
           <h1 className="text-4xl font-bold tracking-tighter text-gray-900 mb-2">Prezenzaa</h1>
-          <p className="text-gray-500">Autonomous Attendance Protocol</p>
+          <p className="text-gray-500">Sua presença, organizada</p>
+          <p className="text-xs text-gray-400 mt-2">v1.0.0-beta.2</p>
         </div>
 
         <div className="flex bg-gray-200 p-1 rounded-xl mb-6">
@@ -66,7 +84,7 @@ export default function LoginPage() {
             }`}
           >
             <User className="w-4 h-4 mr-2" />
-            Student
+            Estudante
           </button>
           <button
             type="button"
@@ -76,7 +94,7 @@ export default function LoginPage() {
             }`}
           >
             <GraduationCap className="w-4 h-4 mr-2" />
-            Teacher
+            Professor
           </button>
         </div>
 
@@ -92,7 +110,7 @@ export default function LoginPage() {
               <form onSubmit={handleLogin} className="space-y-4">
                 {role === "student" ? (
                   <>
-                    <Input name="email" label="Email" type="email" placeholder="aluno@exemplo.com" required autoFocus />
+                    <Input name="email" label="E-mail" type="email" placeholder="aluno@exemplo.com" required autoFocus />
                     <Input name="matricula" label="Matrícula (Opcional se já cadastrado)" placeholder="Obrigatório no 1º acesso" />
                     <Input name="password" label="Senha" type="password" placeholder="••••••••" required />
                     <div className="text-center text-sm text-gray-500 my-2">- OU -</div>
@@ -108,7 +126,7 @@ export default function LoginPage() {
                   </>
                 ) : (
                   <>
-                    <Input name="email" label="Email Institucional" type="email" placeholder="prof@prezenzaa.com" required autoFocus />
+                    <Input name="email" label="E-mail Institucional" type="email" placeholder="prof@prezenzaa.com" required autoFocus />
                     <Input name="password" label="Senha" type="password" placeholder="••••••••" required />
                   </>
                 )}

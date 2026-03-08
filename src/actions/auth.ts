@@ -29,7 +29,7 @@ export async function registerStudent(name: string, matricula: string, email: st
             email,
             matricula,
             name,
-            role: "STUDENT",
+            role: "student",
             gamification: { xp: 0, streak: 0, badges: [] },
             createdAt: new Date(),
         });
@@ -42,6 +42,7 @@ export async function registerStudent(name: string, matricula: string, email: st
 }
 
 export async function login(role: "student" | "teacher", identifier: string, codeOrPassword?: string, matricula?: string) {
+  console.log(`[LOGIN ATTEMPT] Role: ${role}, Identifier: ${identifier}`);
   try {
     let uid = "";
     
@@ -49,51 +50,137 @@ export async function login(role: "student" | "teacher", identifier: string, cod
     if (role === "student") {
         try {
             // Identifier is now EMAIL
-            const email = identifier;
+            const email = identifier.trim();
             const password = codeOrPassword;
+            
+            if (!email || !password) {
+                return { success: false, message: "Email e senha são obrigatórios." };
+            }
+
+            console.log(`[STUDENT LOGIN] Checking Auth for email: ${email}`);
             
             // Check if user exists in Auth
             let userRecord;
             try {
                 userRecord = await auth.getUserByEmail(email);
+                console.log(`[STUDENT LOGIN] User found in Auth: ${userRecord.uid}`);
             } catch (error: any) {
                 if (error.code === 'auth/user-not-found') {
-                    // USER DOES NOT EXIST -> REGISTER FLOW
-                    if (!matricula) {
-                        return { success: false, message: "Matrícula é obrigatória no primeiro acesso." };
+                    console.log(`[STUDENT LOGIN] User not found in Auth. Starting registration/claim flow.`);
+                    
+                    // USER DOES NOT EXIST IN AUTH -> CHECK IF EXISTS IN FIRESTORE BY EMAIL
+                    // This allows students pre-registered by teacher (with email) to claim account without typing matricula
+                    let targetMatricula = matricula;
+
+                    if (!targetMatricula) {
+                        const emailCheck = await db.collection("users").where("email", "==", email).limit(1).get();
+                        if (!emailCheck.empty) {
+                            targetMatricula = emailCheck.docs[0].data().matricula;
+                            console.log(`[STUDENT LOGIN] Found existing Firestore user for email ${email}. Matricula: ${targetMatricula}`);
+                        }
+                    }
+
+                    if (!targetMatricula) {
+                        return { success: false, message: "Para o primeiro acesso, é obrigatório informar sua Matrícula." };
                     }
                     
                     // Check if matricula is already taken by another user
+                    console.log(`[STUDENT REGISTER] Checking availability of matricula: ${targetMatricula}`);
                     const matriculaCheck = await db.collection("users")
-                        .where("matricula", "==", matricula)
-                        .where("role", "==", "STUDENT")
+                        .where("matricula", "==", targetMatricula)
+                        .where("role", "==", "student")
                         .limit(1)
                         .get();
                         
                     if (!matriculaCheck.empty) {
-                        return { success: false, message: "Esta matrícula já está cadastrada com outro email. Contate seu professor." };
+                        // Check if the email matches the existing matricula
+                        const existingUser = matriculaCheck.docs[0].data();
+                        
+                        if (existingUser.email === email) {
+                             console.warn(`[STUDENT REGISTER] Matricula ${targetMatricula} matches email ${email}. Recreating Auth user.`);
+                             // Edge case: User deleted from Auth but exists in Firestore. Recreate Auth.
+                             // Proceed to create user below.
+                        } else if (!existingUser.email && existingUser.status === "PENDING_CLAIM") {
+                             // --- CLAIM ACCOUNT FLOW ---
+                             console.log(`[STUDENT REGISTER] Claiming pending account for Matricula ${targetMatricula}`);
+                             const pendingDocId = matriculaCheck.docs[0].id;
+                             
+                             // Create Auth User
+                             const newUser = await auth.createUser({
+                                email,
+                                password: password || "defaultPassword123",
+                                displayName: existingUser.name // Use name from teacher's record
+                             });
+                             
+                             // Update Firestore Doc (Migrate from auto-ID to Auth UID if needed, or just update fields)
+                             // Since we want UID to match Auth UID, we should ideally migrate the document.
+                             
+                             const pendingDocRef = db.collection("users").doc(pendingDocId);
+                             const pendingData = (await pendingDocRef.get()).data();
+                             
+                             // Create new doc with Auth UID
+                             await db.collection("users").doc(newUser.uid).set({
+                                 ...pendingData,
+                                 uid: newUser.uid,
+                                 email: email,
+                                 status: "ACTIVE",
+                                 claimedAt: new Date()
+                             });
+                             
+                             // Delete old pending doc
+                             await pendingDocRef.delete();
+                             
+                             uid = newUser.uid;
+                             console.log(`[STUDENT REGISTER] Account claimed successfully. New UID: ${uid}`);
+                             
+                             // Set session cookie and return immediately
+                             const cookieStore = await cookies();
+                             cookieStore.set("session_userid", uid, {
+                                httpOnly: true,
+                                secure: process.env.NODE_ENV === "production",
+                                maxAge: 60 * 60 * 24 * 7,
+                                path: "/",
+                             });
+                             
+                             cookieStore.set("session_role", role, {
+                                httpOnly: true,
+                                secure: process.env.NODE_ENV === "production",
+                                maxAge: 60 * 60 * 24 * 7,
+                                path: "/",
+                             });
+                             
+                             return { success: true };
+
+                        } else {
+                             console.warn(`[STUDENT REGISTER] Matricula ${targetMatricula} already taken by different email.`);
+                             return { success: false, message: "Esta matrícula já está cadastrada com outro email. Contate seu professor." };
+                        }
                     }
                     
                     // Create User
+                    console.log(`[STUDENT REGISTER] Creating Auth user...`);
                     const newUser = await auth.createUser({
                         email,
                         password: password || "defaultPassword123",
-                        displayName: `Aluno ${matricula}`
+                        displayName: `Aluno ${targetMatricula}`
                     });
                     
+                    console.log(`[STUDENT REGISTER] Creating Firestore profile for UID: ${newUser.uid}`);
                     await db.collection("users").doc(newUser.uid).set({
                         uid: newUser.uid,
                         email,
-                        matricula,
-                        name: `Aluno ${matricula}`,
-                        role: "STUDENT",
+                        matricula: targetMatricula,
+                        name: `Aluno ${targetMatricula}`,
+                        role: "student",
                         gamification: { xp: 0, streak: 0, badges: [] },
                         createdAt: new Date()
-                    });
+                    }, { merge: true });
                     
                     uid = newUser.uid;
+                    console.log(`[STUDENT REGISTER] Registration successful.`);
                     
                 } else {
+                    console.error(`[STUDENT LOGIN] Auth Error:`, error);
                     throw error;
                 }
             }
@@ -103,20 +190,50 @@ export async function login(role: "student" | "teacher", identifier: string, cod
                 
                 // Fetch user data to check matricula consistency (optional)
                 const userDoc = await db.collection("users").doc(uid).get();
-                if (userDoc.exists) {
+                if (!userDoc.exists) {
+                    console.warn(`[STUDENT LOGIN] User exists in Auth but not in Firestore. UID: ${uid}`);
+                    
+                    // Try to find user by email in Firestore to recover
+                    const emailCheck = await db.collection("users").where("email", "==", email).limit(1).get();
+                    
+                    if (!emailCheck.empty) {
+                         const existingDoc = emailCheck.docs[0];
+                         console.log(`[STUDENT LOGIN] Found orphan Firestore doc ${existingDoc.id}. Linking to Auth UID ${uid}.`);
+                         
+                         // Migrate data to new UID doc
+                         const data = existingDoc.data();
+                         await db.collection("users").doc(uid).set({ ...data, uid }, { merge: true });
+                         
+                         // Optional: Delete old doc if IDs differ (careful with this)
+                    } else {
+                        // Create basic profile
+                        await db.collection("users").doc(uid).set({
+                            uid,
+                            email,
+                            role: "STUDENT",
+                            name: userRecord.displayName || "Aluno",
+                            createdAt: new Date()
+                        }, { merge: true });
+                    }
+                } else {
                     const userData = userDoc.data();
-                    // If user provides a matricula on login, we could verify it matches, 
-                    // but requirements say it's optional on subsequent logins.
-                    // We just rely on Email + Password.
+                    if (userData?.role !== "STUDENT") {
+                         return { success: false, message: "Este email não pertence a um aluno." };
+                    }
                 }
 
                 // Verify password (mock check for demo)
                 // In production, this should be handled by Client SDK or verifyPassword helper
-                // For this demo, we bypass password check for simplicity unless it's the specific teacher
+                // For this demo, we check against a hardcoded value for the test user
+                if (email === "leonardo@grupoalves.net" && password !== "123456") {
+                     return { success: false, message: "Senha incorreta." };
+                }
+                
+                console.log(`[STUDENT LOGIN] Login successful for UID: ${uid}`);
             }
             
         } catch (error: any) {
-            console.error("Firestore Error (Student):", error);
+            console.error("[STUDENT LOGIN] Critical Error:", error);
             return { success: false, message: `Erro no login: ${error.message}` };
         }
     } 
@@ -153,21 +270,57 @@ export async function login(role: "student" | "teacher", identifier: string, cod
     }
 
     // Set session cookie
+    // FORCE SECURE FALSE FOR LOCALHOST DEBUGGING IF NEEDED
+    // But let's check NODE_ENV first
+    console.log(`[LOGIN ENV] NODE_ENV: ${process.env.NODE_ENV}`);
+    
+    const isProduction = process.env.NODE_ENV === "production";
+    
+    if (!uid) {
+        console.error("[LOGIN CRITICAL] UID is empty! Cannot set session.");
+        return { success: false, message: "Erro interno: ID do usuário inválido." };
+    }
+    
+    console.log(`[LOGIN SUCCESS] Setting session cookie for UID: ${uid}, Role: ${role}. Secure: ${isProduction}`);
+    
+    // Update lastAccess in Firestore
+    try {
+        await db.collection("users").doc(uid).update({
+            lastAccess: new Date().toISOString()
+        });
+    } catch (err) {
+        console.warn("Failed to update lastAccess timestamp:", err);
+    }
+
     const cookieStore = await cookies();
+    
+    // Set cookies with explicit attributes
     cookieStore.set("session_userid", uid, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
+        httpOnly: true, // Prevent JS access
+        secure: isProduction, // HTTPS only in production
         maxAge: 60 * 60 * 24 * 7, // 1 week
         path: "/",
+        sameSite: "lax"
     });
     
     cookieStore.set("session_role", role, {
         httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
+        secure: isProduction,
         maxAge: 60 * 60 * 24 * 7,
         path: "/",
+        sameSite: "lax"
+    });
+    
+    // Set a client-accessible cookie for debug/UI checks (optional but helpful)
+    cookieStore.set("session_active", "true", {
+        httpOnly: false, // JS can read this to know session exists
+        secure: isProduction,
+        maxAge: 60 * 60 * 24 * 7,
+        path: "/",
+        sameSite: "lax"
     });
 
+    console.log("[LOGIN] Cookies set successfully.");
     return { success: true };
   } catch (error) {
     console.error("Login error:", error);
@@ -186,18 +339,57 @@ export async function getSession() {
   const userId = cookieStore.get("session_userid")?.value;
   const role = cookieStore.get("session_role")?.value;
   
-  if (!userId) return null;
+  console.log(`[SESSION CHECK] UserID cookie: ${userId ? "Present" : "Missing"}, Role cookie: ${role ? "Present" : "Missing"}`);
 
+  if (!userId) {
+      console.log("[SESSION] No session_userid cookie found.");
+      return null;
+  }
+
+  // OPTIMISTIC SESSION
+  // If we have cookies, assume valid for initial render speed.
+  // The full data fetch can happen inside components.
+  // But our 'init' functions depend on this returning data.
+  
   try {
       const userDoc = await db.collection("users").doc(userId).get();
-      if (!userDoc.exists) return null;
       
+      if (!userDoc.exists) {
+          // If Firestore fails to find user, maybe it's a new user or deleted.
+          // Don't kill session immediately unless critical.
+          console.warn(`[SESSION] User doc not found for ID: ${userId}`);
+          return null; 
+      }
+      
+      const data = userDoc.data();
+      const rawRole = role || data?.role;
+      const normalizedRole = rawRole ? rawRole.toLowerCase().trim() : null;
+      
+      // Serialize Firestore Timestamps to strings/Dates to avoid "Only plain objects" error in Next.js Client Components
+      const safeData = { ...data };
+      
+      // List of known timestamp fields to convert
+      const timeFields = ['createdAt', 'updatedAt', 'lastAccess', 'claimedAt'];
+      timeFields.forEach(field => {
+          if (safeData[field] && typeof safeData[field].toDate === 'function') {
+              safeData[field] = safeData[field].toDate().toISOString();
+          }
+      });
+
       return {
+          ...safeData,
           uid: userId,
-          role,
-          ...userDoc.data()
+          role: normalizedRole, // Return normalized role
+          originalRole: rawRole, // Keep original for debug
       };
-  } catch {
+  } catch (error) {
+      console.error("[SESSION] Error fetching session:", error);
+      // On error (e.g. network), return basic session if cookies exist
+      // This prevents logout during flaky connection
+      if (userId) {
+          console.log("[SESSION] Returning offline session due to error.");
+          return { uid: userId, role: role || "student", name: "Usuário (Offline)" };
+      }
       return null;
   }
 }
