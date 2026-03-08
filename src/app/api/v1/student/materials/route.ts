@@ -36,13 +36,30 @@ export async function GET(request: Request) {
 
         let materials: any[] = [];
         for (const cls of studentClasses) {
-            const matsSnapshot = await cls.ref.collection("materials").get();
-            materials.push(...matsSnapshot.docs.map(d => ({
-                id: d.id,
-                className: cls.data().className,
-                classId: cls.id,
-                ...d.data()
-            })));
+            // Filter materials by visibility
+            // Only fetch materials where isVisible is NOT false
+            const matsSnapshot = await cls.ref.collection("materials")
+                .where("isVisible", "!=", false) // Firestore supports != false if index exists, or we filter in memory
+                .get();
+            
+            // Note: Firestore != operator requires an index and only works if field exists.
+            // If field is missing, it's considered true.
+            // Safe bet: Fetch all and filter in memory to handle missing fields correctly as true.
+            
+            // Re-fetching all without where clause to be safe and filtering in JS
+            const allMatsSnapshot = await cls.ref.collection("materials").get();
+            
+            materials.push(...allMatsSnapshot.docs
+                .map(d => ({
+                    id: d.id,
+                    className: cls.data().className,
+                    classId: cls.id,
+                    ...d.data()
+                }))
+                // Strict visibility check: explicit false means hidden. Undefined or true means visible.
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                .filter((m: any) => m.isVisible !== false)
+            );
         }
 
         // Filter

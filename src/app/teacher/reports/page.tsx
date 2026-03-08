@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { BarChart, Users, Calendar, Download } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { getTeacherReports } from "@/actions/teacher";
+import { getSession } from "@/actions/auth";
 import Papa from "papaparse";
 
 interface ClassReport {
@@ -17,12 +18,23 @@ interface ClassReport {
 export default function ReportsPage() {
     const [reports, setReports] = useState<ClassReport[]>([]);
     const [loading, setLoading] = useState(true);
+    const [teacherId, setTeacherId] = useState<string | null>(null);
+
+    useEffect(() => {
+        getSession().then(session => {
+            if (session && session.role === 'teacher') {
+                setTeacherId(session.uid);
+            } else {
+                setLoading(false);
+            }
+        });
+    }, []);
 
     useEffect(() => {
         const fetchReports = async () => {
+            if (!teacherId) return;
             try {
-                // TODO: Replace with real auth ID
-                const data = await getTeacherReports("teacher-123");
+                const data = await getTeacherReports(teacherId);
                 setReports(data);
             } catch (error) {
                 console.error("Error fetching reports:", error);
@@ -32,7 +44,7 @@ export default function ReportsPage() {
         };
 
         fetchReports();
-    }, []);
+    }, [teacherId]);
 
     const handleExport = (report: ClassReport) => {
         try {

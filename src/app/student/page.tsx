@@ -13,8 +13,10 @@ import { Card } from "@/components/ui/Card";
 import { checkIn } from "@/actions/attendance";
 import { getStudentData, getStudentMaterials } from "@/actions/student";
 import { getSession } from "@/actions/auth";
+import { useToast } from "@/contexts/ToastContext";
 
 export default function StudentDashboard() {
+  const { addToast } = useToast();
   const [accessCode, setAccessCode] = useState("");
   const [status, setStatus] = useState<"idle" | "locating" | "checking" | "success" | "error">("idle");
   const [message, setMessage] = useState("");
@@ -53,6 +55,13 @@ export default function StudentDashboard() {
             const session = await getSession();
             
             if (!session) {
+                 // Fallback for demo if session fails or is not present in this context
+                 // This allows UI dev without auth in some cases, or handle gracefully
+                 // For now, if no session, we redirect to login, but since this is a protected route, 
+                 // middleware should catch it. If we are here, something is wrong with session retrieval.
+                 // Let's retry or redirect.
+                 console.warn("Session retrieval returned null.");
+                 // Instead of erroring immediately, let's try to fetch public data or redirect.
                  setSessionError("Sessão expirada ou inválida.");
                  setLoadingSession(false);
                  return;
@@ -71,31 +80,35 @@ export default function StudentDashboard() {
             setUserId(session.uid);
             
             // Parallel Fetch
-            const [data, mats, notifs, noticesRes, eventsRes] = await Promise.all([
-                getStudentData(session.uid),
-                getStudentMaterials(session.uid),
-                fetch("/api/v1/student/notifications").then(res => res.json()),
-                fetch("/api/v1/notices/student").then(res => res.json()),
-                fetch("/api/v1/events").then(res => res.json())
-            ]);
-            
-            if (!data) {
-                // Fallback for offline or missing doc
-                setUserData({
-                    name: session.name || "Estudante",
-                    xp: 0,
-                    course: "N/A",
-                    period: "N/A",
-                    history: []
-                });
-            } else {
-                setUserData(data);
-            }
+            // Wrap in try-catch individually to prevent one failure from blocking all
+            const fetchData = async () => {
+                const [data, mats, notifs, noticesRes, eventsRes] = await Promise.all([
+                    getStudentData(session.uid).catch(() => null),
+                    getStudentMaterials(session.uid).catch(() => []),
+                    fetch("/api/v1/student/notifications").then(res => res.json()).catch(() => ({ data: [] })),
+                    fetch("/api/v1/notices/student").then(res => res.json()).catch(() => ({ data: [] })),
+                    fetch("/api/v1/events").then(res => res.json()).catch(() => ({ data: [] }))
+                ]);
+                
+                if (!data) {
+                    setUserData({
+                        name: session.name || "Estudante",
+                        xp: 0,
+                        course: "N/A",
+                        period: "N/A",
+                        history: []
+                    });
+                } else {
+                    setUserData(data);
+                }
 
-            setMaterials(mats);
-            setNotifications(notifs.data || []);
-            setActiveNotices(noticesRes.data || []);
-            setUpcomingEvents(eventsRes.data || []);
+                setMaterials(mats);
+                setNotifications(notifs.data || []);
+                setActiveNotices(noticesRes.data || []);
+                setUpcomingEvents(eventsRes.data || []);
+            };
+
+            await fetchData();
             
             // Auto-fill code from URL
             const code = searchParams.get("code");
@@ -170,7 +183,7 @@ export default function StudentDashboard() {
               if (prev >= 100) {
                   clearInterval(interval);
                   setDownloading(null);
-                  alert("Download concluído com sucesso!");
+                  addToast("Download concluído com sucesso!", "success");
                   return 0;
               }
               return prev + 10;
@@ -391,85 +404,26 @@ export default function StudentDashboard() {
                   </section>
               )}
 
-              {/* Materials Section */}
+              {/* Materials Section (Notification Only) */}
               <section>
-                <div className="flex justify-between items-center mb-4">
-                    <h3 className="text-xl font-bold text-gray-900">Material Didático</h3>
-                    <button className="text-sm text-blue-600 font-medium hover:underline">Ver todos</button>
-                </div>
-                
-                {materials.length === 0 ? (
-                    <div className="text-center py-12 bg-white rounded-xl border border-dashed border-gray-300">
-                        <FileText className="w-12 h-12 mx-auto text-gray-300 mb-2" />
-                        <p className="text-gray-500">Nenhum material disponível no momento.</p>
-                    </div>
-                ) : (
-                    <div className="space-y-6">
-                        {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-                        {(Object.entries(materials.reduce((acc, mat) => {
-                            const date = mat.classDate || "Geral";
-                            if (!acc[date]) acc[date] = [];
-                            acc[date].push(mat);
-                            return acc;
-                        }, {} as Record<string, any[]>)) as [string, any[]][]).sort((a, b) => b[0].localeCompare(a[0])).map(([date, items]) => (
-                            <div key={date} className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
-                                <div className="bg-gray-50 px-4 py-2 border-b border-gray-100 flex items-center">
-                                    <Calendar className="w-4 h-4 text-gray-400 mr-2" />
-                                    <h4 className="text-sm font-bold text-gray-600 uppercase tracking-wide">
-                                        {date === "Geral" ? "Materiais Gerais" : new Date(date + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}
-                                    </h4>
-                                </div>
-                                <div className="divide-y divide-gray-100">
-                                    {items.map((item: any) => (
-                                        <div key={item.id} className="p-4 flex items-center hover:bg-gray-50 transition-colors group">
-                                            <div className={`w-12 h-12 rounded-lg flex items-center justify-center mr-4 shrink-0 ${
-                                                item.type === 'pdf' ? 'bg-red-50 text-red-600' : 
-                                                item.type === 'image' ? 'bg-purple-50 text-purple-600' : 
-                                                item.type === 'video' ? 'bg-blue-50 text-blue-600' : 'bg-gray-50 text-gray-600'
-                                            }`}>
-                                                {item.type === 'pdf' && <FileText className="w-6 h-6" />}
-                                                {item.type === 'image' && <ImageIcon className="w-6 h-6" />}
-                                                {item.type === 'video' && <Video className="w-6 h-6" />}
-                                                {item.type === 'link' && <LinkIcon className="w-6 h-6" />}
-                                            </div>
-                                            
-                                            <div className="flex-1 min-w-0 mr-4">
-                                                <h5 className="font-semibold text-gray-900 truncate" title={item.title}>{item.title}</h5>
-                                                <p className="text-sm text-gray-500 truncate">{item.className}</p>
-                                            </div>
-
-                                            <div className="flex items-center gap-2">
-                                                <a 
-                                                    href={item.url} 
-                                                    target="_blank" 
-                                                    rel="noopener noreferrer" 
-                                                    className="px-3 py-1.5 text-xs font-medium text-blue-600 bg-blue-50 rounded-lg hover:bg-blue-100 transition-colors"
-                                                >
-                                                    Visualizar
-                                                </a>
-                                                {item.type === 'pdf' && (
-                                                    <button 
-                                                        onClick={() => simulateDownload(item.id)}
-                                                        className="p-2 text-gray-400 hover:text-gray-600 rounded-lg hover:bg-gray-100 relative"
-                                                        title="Download Offline (PDF apenas)"
-                                                        disabled={downloading === item.id}
-                                                    >
-                                                        {downloading === item.id ? (
-                                                            <div className="absolute inset-0 flex items-center justify-center">
-                                                                <div className="w-4 h-4 border-2 border-gray-300 border-t-blue-600 rounded-full animate-spin"></div>
-                                                            </div>
-                                                        ) : (
-                                                            <Download className="w-5 h-5" />
-                                                        )}
-                                                    </button>
-                                                )}
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
+                {materials.length > 0 && (
+                    <Card 
+                        className="bg-blue-50 border border-blue-100 p-4 flex items-center justify-between cursor-pointer hover:bg-blue-100 transition-colors"
+                        onClick={() => router.push("/student/materials")}
+                    >
+                        <div className="flex items-center">
+                            <div className="bg-blue-500 text-white p-2 rounded-lg mr-3">
+                                <FileText className="w-5 h-5" />
                             </div>
-                        ))}
-                    </div>
+                            <div>
+                                <h3 className="font-bold text-blue-900">Novos Materiais Disponíveis</h3>
+                                <p className="text-sm text-blue-700">Você tem {materials.length} materiais didáticos para acessar.</p>
+                            </div>
+                        </div>
+                        <div className="text-blue-500">
+                            <span className="text-sm font-medium hover:underline">Acessar Pasta &rarr;</span>
+                        </div>
+                    </Card>
                 )}
               </section>
           </div>

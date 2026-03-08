@@ -38,6 +38,7 @@ export function apiError(error: any, status = 500) {
             title: "Validation Error",
             status: 400,
             detail: "Request validation failed",
+            message: "Erro de validação nos dados enviados.", // Added for frontend compat
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             errors: (error as any).errors
         }, { status: 400 });
@@ -48,6 +49,7 @@ export function apiError(error: any, status = 500) {
         type: "https://tools.ietf.org/html/rfc7807",
         title: status === 404 ? "Not Found" : "Server Error",
         status,
-        detail: message
+        detail: message,
+        message: message // Added for frontend compat
     }, { status });
 }

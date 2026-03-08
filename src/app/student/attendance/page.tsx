@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { CheckCircle, XCircle, AlertTriangle, Calendar, ChevronDown, ChevronUp, FileText } from "lucide-react";
+import { CheckCircle, XCircle, AlertTriangle, Calendar, ChevronDown, ChevronUp } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -60,12 +60,6 @@ export default function AttendancePage() {
                 <div>
                     <h1 className="text-2xl font-bold text-gray-900">Histórico de Frequência</h1>
                     <p className="text-gray-500">Monitore suas presenças e evite reprovações por falta.</p>
-                </div>
-                
-                <div className="flex gap-2">
-                    <button className="flex items-center px-4 py-2 bg-white border border-gray-200 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-50 shadow-sm">
-                        <FileText className="w-4 h-4 mr-2" /> Exportar Relatório
-                    </button>
                 </div>
             </div>
 

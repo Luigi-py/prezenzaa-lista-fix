@@ -44,15 +44,21 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         }
 
         // Prepare updates
-        const updates: any = { updatedAt: new Date().toISOString() };
+        const setPayload: any = { 
+            updatedAt: new Date().toISOString(),
+            scores: {},
+            observations: {}
+        };
+
         grades.forEach(grade => {
-            updates[`scores.${grade.studentId}`] = grade.score;
+            const roundedScore = Math.round(grade.score * 10) / 10;
+            setPayload.scores[grade.studentId] = roundedScore;
             if (grade.observation) {
-                updates[`observations.${grade.studentId}`] = grade.observation;
+                setPayload.observations[grade.studentId] = grade.observation;
             }
         });
 
-        await activityRef.update(updates);
+        await activityRef.set(setPayload, { merge: true });
 
         // Audit Log
         await db.collection("audit_logs").add({

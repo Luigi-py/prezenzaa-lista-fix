@@ -1,0 +1,26 @@
+==================================================================
+                RELATÓRIO DE AUDITORIA DE PRESENÇA                
+==================================================================
+Data do Relatório: 08/03/2026, 18:17:18
+
+DADOS DA AULA:
+Disciplina: T1
+Professor: Prof. Leonardo Alves (leoaalvs@gmail.com)
+Data da Aula: 08/03/2026
+Início: 18:16:44
+Término (Fechamento): 18:17:18
+ID da Sessão: HrRNEwhx5LEhpD7n9k6e
+Status Final: CLOSED
+==================================================================
+
+LISTAGEM DE ALUNOS PRESENTES (TELÃO):
+------------------------------------------------------------------
+Matrícula | Nome | Horário Registro | Status | ID Dispositivo (IP)
+------------------------------------------------------------------
+123        | 123                            | 18:17:01         | CONFIRMADO           | ::1
+------------------------------------------------------------------
+Total de Registros no Telão: 1
+Total Oficialmente Computado: 1
+==================================================================
+
+FIM DO RELATÓRIO

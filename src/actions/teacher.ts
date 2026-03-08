@@ -1,6 +1,8 @@
 "use server";
 import { db, auth } from "@/lib/firebase-admin";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
+import { sendWhatsAppMessage } from "@/lib/whatsapp";
+import { generateAttendanceReport, saveAuditReport, sendAuditEmail } from "@/lib/audit";
 
 export interface ClassData {
   id: string;
@@ -10,6 +12,7 @@ export interface ClassData {
   schedule?: string;
   room?: string;
   totalClasses?: number;
+  syllabusUrl?: string;
 }
 
 export interface SessionDetails {
@@ -24,59 +27,69 @@ export interface SessionDetails {
   }[];
 }
 
-export async function getClasses(teacherId: string): Promise<ClassData[]> {
-  try {
-    console.log(`[getClasses] Fetching classes for teacherId: ${teacherId}`);
-    
-    // Check if db is initialized
-    if (!db) {
-        throw new Error("Database connection not initialized");
-    }
+import { unstable_cache } from "next/cache";
 
-    const classesSnapshot = await db.collection("classes")
-        .where("teacherId", "==", teacherId)
-        .orderBy("createdAt", "desc")
-        .get();
-
-    if (classesSnapshot.empty) {
-        console.log(`[getClasses] No classes found for teacherId: ${teacherId}`);
-        return [];
-    }
-
-    return classesSnapshot.docs.map((doc) => ({
-        id: doc.id,
-        name: doc.data().name || doc.data().className,
-        studentsCount: doc.data().students?.length || 0,
-        description: doc.data().description || "",
-        schedule: doc.data().schedule || "",
-        room: doc.data().room || "",
-        totalClasses: doc.data().totalClasses
-    }));
-  } catch (error: any) {
-      console.error("[getClasses] Detailed Error:", {
-          message: error.message,
-          code: error.code,
-          details: error.details,
-          stack: error.stack
-      });
-
-      // Handle specific Firestore errors
-      if (error.code === 9 || error.message?.includes("FAILED_PRECONDITION")) {
-          console.error("Missing Firestore Index. Please create a composite index for 'classes' collection (teacherId ASC, createdAt DESC).");
-          throw new Error("Erro de configuração do banco de dados (Índice ausente). Consulte o console para o link de criação.");
-      }
+export const getClasses = unstable_cache(
+  async (teacherId: string): Promise<ClassData[]> => {
+    try {
+      console.log(`[getClasses] Fetching classes for teacherId: ${teacherId}`);
       
-      if (error.code === 7 || error.message?.includes("PERMISSION_DENIED")) {
-           throw new Error("Permissão negada ao acessar o banco de dados. Verifique as credenciais.");
+      // Check if db is initialized
+      if (!db) {
+          throw new Error("Database connection not initialized");
       }
 
-      if (error.code === 14 || error.message?.includes("UNAVAILABLE")) {
-          throw new Error("Serviço de banco de dados indisponível temporariamente. Tente novamente.");
+      const classesSnapshot = await db.collection("classes")
+          .where("teacherId", "==", teacherId)
+          .orderBy("createdAt", "desc")
+          .get();
+
+      if (classesSnapshot.empty) {
+          console.log(`[getClasses] No classes found for teacherId: ${teacherId}`);
+          return [];
       }
 
-      throw new Error(`Erro ao buscar turmas: ${error.message}`);
+      return classesSnapshot.docs.map((doc) => ({
+          id: doc.id,
+          name: doc.data().name || doc.data().className,
+          studentsCount: doc.data().students?.length || 0,
+          description: doc.data().description || "",
+          schedule: doc.data().schedule || "",
+          room: doc.data().room || "",
+          totalClasses: doc.data().totalClasses,
+          syllabusUrl: doc.data().syllabusUrl || ""
+      }));
+    } catch (error: any) {
+        console.error("[getClasses] Detailed Error:", {
+            message: error.message,
+            code: error.code,
+            details: error.details,
+            stack: error.stack
+        });
+
+        // Handle specific Firestore errors
+        if (error.code === 9 || error.message?.includes("FAILED_PRECONDITION")) {
+            console.error("Missing Firestore Index. Please create a composite index for 'classes' collection (teacherId ASC, createdAt DESC).");
+            throw new Error("Erro de configuração do banco de dados (Índice ausente). Consulte o console para o link de criação.");
+        }
+        
+        if (error.code === 7 || error.message?.includes("PERMISSION_DENIED")) {
+             throw new Error("Permissão negada ao acessar o banco de dados. Verifique as credenciais.");
+        }
+
+        if (error.code === 14 || error.message?.includes("UNAVAILABLE")) {
+            throw new Error("Serviço de banco de dados indisponível temporariamente. Tente novamente.");
+        }
+
+        throw new Error(`Erro ao buscar turmas: ${error.message}`);
+    }
+  },
+  ["get-classes"], // Cache key
+  {
+    tags: ["classes"], // Revalidation tags
+    revalidate: 60 * 60, // Revalidate every hour
   }
-}
+);
 
 export async function createClass(teacherId: string, data: {
     name: string;
@@ -135,6 +148,7 @@ export async function createClass(teacherId: string, data: {
     
     console.log(`[createClass] Success. ID: ${newClassRef.id}`);
     revalidatePath("/teacher");
+    revalidateTag("classes");
     return { 
         success: true, 
         class: { 
@@ -162,7 +176,8 @@ export async function updateClassSettings(classId: string, settings: {
     schedule?: string; 
     room?: string; 
     teacherName?: string;
-    totalClasses?: number; // Added
+    totalClasses?: number;
+    syllabusUrl?: string; // Added
     syllabus?: {
         content: string;
         objectives: string;
@@ -176,6 +191,7 @@ export async function updateClassSettings(classId: string, settings: {
             updatedAt: new Date()
         });
         revalidatePath(`/teacher/class/${classId}`);
+        revalidateTag("classes");
         return { success: true };
     } catch (error) {
         console.error("Error updating class settings:", error);
@@ -190,6 +206,7 @@ export async function updateClass(classId: string, className: string) {
             updatedAt: new Date()
         });
         revalidatePath(`/teacher/class/${classId}`);
+        revalidateTag("classes");
         return { success: true };
     } catch (error) {
         console.error("Error updating class:", error);
@@ -201,6 +218,7 @@ export async function deleteClass(classId: string) {
     try {
         await db.collection("classes").doc(classId).delete();
         revalidatePath("/teacher");
+        revalidateTag("classes");
         return { success: true };
     } catch (error) {
         console.error("Error deleting class:", error);
@@ -221,6 +239,49 @@ export async function createSession(classId: string, location?: { latitude: numb
         allowedRadius: 100, // meters
         sendWhatsApp: sendWhatsApp || false,
       });
+
+      if (sendWhatsApp) {
+          // Fetch Class Name and Students
+          const classDoc = await db.collection("classes").doc(classId).get();
+          const classData = classDoc.data();
+          const students = classData?.students || [];
+          const className = classData?.name || "Aula";
+
+          if (students.length > 0) {
+              // Collect all UIDs (skipping those without UIDs)
+              const uids = students.map((s: { uid?: string }) => s.uid).filter(Boolean);
+              
+              if (uids.length > 0) {
+                  // Fetch User Docs to get phone numbers
+                  const userRefs = uids.map((uid: string) => db.collection("users").doc(uid));
+                  const userDocs = await db.getAll(...userRefs);
+
+                  // Send messages in parallel
+                  const messagePromises = userDocs.map((doc) => {
+                      if (!doc.exists) return null;
+                      const userData = doc.data();
+                      const phone = userData?.phone;
+
+                      if (!phone) return null;
+
+                      // Use first name for personalization
+                      const firstName = (userData.name || "Aluno").split(' ')[0];
+                      const message = `🎓 *Prezenzaa*\n\nOlá, ${firstName}!\nA aula de *${className}* começou.\n\n🔑 Código: *${pin}*\n\nRegistre sua presença agora!`;
+
+                      return sendWhatsAppMessage(phone, message);
+                  }).filter(Boolean); // Filter out nulls
+
+                  // Execute all sends
+                  // We don't block the return, but we await to ensure completion if serverless function lifetime allows
+                  // Or use Promise.allSettled to not fail the session creation if one message fails
+                  Promise.allSettled(messagePromises).then((results) => {
+                      const successCount = results.filter(r => r.status === 'fulfilled').length;
+                      console.log(`[WhatsApp] Sent ${successCount}/${messagePromises.length} messages for session ${sessionRef.id}`);
+                  });
+              }
+          }
+      }
+
       return { sessionId: sessionRef.id, pin };
   } catch (error) {
       console.error("Error creating session:", error);
@@ -230,14 +291,198 @@ export async function createSession(classId: string, location?: { latitude: numb
 
 export async function closeSession(sessionId: string) {
   try {
-      await db.collection("sessions").doc(sessionId).update({
+      // 1. Get Session Details
+      const sessionRef = db.collection("sessions").doc(sessionId);
+      const sessionDoc = await sessionRef.get();
+      if (!sessionDoc.exists) throw new Error("Session not found");
+
+      const sessionData = sessionDoc.data();
+        const classId = sessionData?.classId;
+        const presentStudents = sessionData?.presentStudents || [];
+        const presentCount = presentStudents.length;
+
+        // --- NEW SAFETY CHECK ---
+        // Before deciding if it's void, check for orphaned attendance records.
+        // This is crucial because a race condition or error might have created attendance but failed to update session.
+        if (presentCount === 0) {
+             const attendanceCheck = await db.collection("attendance").where("sessionId", "==", sessionId).get();
+             if (!attendanceCheck.empty) {
+                 console.log(`[CloseSession] Safety Net: Found ${attendanceCheck.size} orphaned attendance records for session ${sessionId}. Recovering...`);
+                 const recoveredStudentIds = [...new Set(attendanceCheck.docs.map(doc => doc.data().studentId))];
+                 
+                 // Update session with recovered students
+                 await sessionRef.update({
+                     presentStudents: recoveredStudentIds,
+                     status: "CLOSED",
+                     closedAt: new Date(),
+                     note: "Aula recuperada automaticamente ao fechar (inconsistência resolvida)."
+                 });
+                 
+                 revalidatePath(`/teacher/class/${classId}`);
+                 
+                 return { 
+                     success: true, 
+                     message: `Aula finalizada e recuperada! ${recoveredStudentIds.length} presenças encontradas e restauradas.`,
+                     warning: true 
+                 };
+             }
+        }
+        // --- END SAFETY CHECK ---
+
+        // 2. Get Class Details (Total Students)
+      const classDoc = await db.collection("classes").doc(classId).get();
+      const classData = classDoc.data();
+      const totalStudents = classData?.students?.length || 0;
+
+      // 3. Logic: No attendance = Void Session
+      // Note: The safety check above handles the "hidden attendance" case. 
+      // If we reach here with presentCount === 0, it really is empty.
+      if (presentCount === 0) {
+          // Double check just in case (redundant but safe)
+          const attendanceCheck = await db.collection("attendance").where("sessionId", "==", sessionId).limit(1).get();
+          if (!attendanceCheck.empty) {
+               // This should have been caught above, but if presentStudents array was empty in memory but DB had data...
+               // Just to be safe, we skip voiding.
+               console.warn("Unexpected state: presentCount 0 but attendance exists. Skipping VOID.");
+          } else {
+              console.log(`[CloseSession] Session ${sessionId} has 0 attendance. Marking as VOID/CANCELLED.`);
+              await sessionRef.update({
+                  status: "CANCELLED", // Or "VOID"
+                  closedAt: new Date(),
+                  note: "Aula cancelada automaticamente (sem presença registrada)."
+              });
+              revalidatePath(`/teacher/class/${classId}`);
+              return { success: true, message: "Aula cancelada (nenhuma presença)." };
+          }
+      }
+
+      // 4. Logic: Low Attendance Warning (>10% missing)
+      const missingCount = totalStudents - presentCount;
+      const missingPercentage = totalStudents > 0 ? (missingCount / totalStudents) : 0;
+      let warningMessage = null;
+
+      if (missingPercentage > 0.10) { // More than 10% absent
+          warningMessage = `Atenção: ${missingCount} alunos (${Math.round(missingPercentage * 100)}%) não registraram presença.`;
+      }
+
+      // 5. Close Session normally
+      await sessionRef.update({
         status: "CLOSED",
+        closedAt: new Date()
       });
-      return { success: true };
+
+      // --- AUDIT SYSTEM ---
+      // Generate Audit Report regardless of anomalies, or only if needed? 
+      // Requirement: "Quando o professor fechar a chamada, o sistema deve... Gerar automaticamente um relatório"
+      // Implies always or at least when attendance exists.
+      
+      try {
+          // 1. Fetch Teacher Data
+          const teacherDoc = await db.collection("users").doc(classData.teacherId).get();
+          const teacherData = teacherDoc.exists ? teacherDoc.data() : { name: "Professor", email: "N/A" };
+
+          // 2. Fetch Attendance Records with Student Details
+          const attendanceSnapshot = await db.collection("attendance").where("sessionId", "==", sessionId).get();
+          const attendanceRecords = [];
+          
+          if (!attendanceSnapshot.empty) {
+              // We need student names/matriculas. 
+              // Optimization: Use classData.students array to map IDs to names
+              const studentsMap = new Map((classData.students || []).map((s: any) => [s.uid, s]));
+              
+              for (const doc of attendanceSnapshot.docs) {
+                  const data = doc.data();
+                  const studentInfo = studentsMap.get(data.studentId) || { name: "Desconhecido", matricula: "N/A" };
+                  
+                  // If not in map (maybe deleted from class?), try fetching user doc (expensive) or just use ID
+                  // For speed, we stick to class list map.
+                  
+                  attendanceRecords.push({
+                      ...data,
+                      studentName: studentInfo.name,
+                      studentMatricula: studentInfo.matricula
+                  });
+              }
+          }
+
+          // 3. Generate Report
+          // Refresh session data to get final status and presentStudents
+          const finalSession = { 
+              ...sessionData, 
+              id: sessionId, 
+              status: "CLOSED", // We just closed it
+              presentStudents: presentStudents // Use the one from memory as we didn't change it here (unless safety net triggered)
+          };
+          
+          const reportContent = await generateAttendanceReport(finalSession, classData, teacherData, attendanceRecords);
+          
+          // 4. Save File
+          const now = new Date();
+          const filename = `${now.toISOString().replace(/[:.]/g, '-').slice(0, 19)}_presenca_telao.txt`;
+          const saveResult = await saveAuditReport(filename, reportContent);
+          
+          // 5. Send Email
+          if (saveResult.success && teacherData.email) {
+              await sendAuditEmail(
+                  teacherData.email,
+                  `Relatório de Auditoria de Presença - ${classData.name} - ${now.toLocaleDateString('pt-BR')}`,
+                  `Olá, ${teacherData.name}.\n\nSegue em anexo o relatório de auditoria da aula de ${classData.name} realizada em ${now.toLocaleDateString('pt-BR')}.\n\nEste relatório contém os dados brutos do telão para conferência.\n\nAtenciosamente,\nEquipe Prezenzaa`,
+                  saveResult.path!
+              );
+          }
+
+      } catch (auditError) {
+          console.error("[AUDIT FAILURE] Failed to generate/send audit report:", auditError);
+          // Do not fail the closeSession action, just log.
+      }
+      // --- END AUDIT SYSTEM ---
+
+      revalidatePath(`/teacher/class/${classId}`);
+      
+      return { 
+          success: true, 
+          message: warningMessage || "Aula finalizada com sucesso. Relatório de auditoria gerado.",
+          warning: !!warningMessage
+      };
+
   } catch (error) {
       console.error("Error closing session:", error);
       throw error;
   }
+}
+
+export async function recalculateSession(sessionId: string) {
+    try {
+        const sessionRef = db.collection("sessions").doc(sessionId);
+        const sessionDoc = await sessionRef.get();
+        if (!sessionDoc.exists) throw new Error("Sessão não encontrada.");
+
+        // Fetch all attendance records
+        const attendanceSnapshot = await db.collection("attendance").where("sessionId", "==", sessionId).get();
+        const studentIds = [...new Set(attendanceSnapshot.docs.map(doc => doc.data().studentId))];
+        
+        if (studentIds.length > 0) {
+            await sessionRef.update({
+                presentStudents: studentIds,
+                status: "CLOSED", // Force closed if recovered
+                updatedAt: new Date(),
+                note: "Recalculada manualmente."
+            });
+            revalidatePath("/teacher");
+            return { success: true, message: `Sessão recuperada com ${studentIds.length} presenças.` };
+        } else {
+             // If truly empty, ensure it's cancelled
+             await sessionRef.update({
+                 presentStudents: [],
+                 status: "CANCELLED",
+                 updatedAt: new Date()
+             });
+             return { success: true, message: "Nenhuma presença encontrada. Sessão mantida como cancelada." };
+        }
+    } catch (error) {
+        console.error("Error recalculating session:", error);
+        return { success: false, message: "Erro ao recalcular sessão." };
+    }
 }
 
 export async function getSessionDetails(sessionId: string): Promise<SessionDetails | null> {
@@ -432,8 +677,10 @@ export async function getClassAnalytics(classId: string) {
             ...doc.data()
         }));
 
-        const totalSessions = sessions.length;
-        if (totalSessions === 0) {
+        const validSessions = sessions.filter((s: any) => s.status !== "CANCELLED" && s.status !== "VOID");
+        const totalSessions = validSessions.length; // Only count valid sessions for stats
+
+        if (sessions.length === 0) {
              return {
                 attendanceRate: 0,
                 totalSessions: 0,
@@ -445,21 +692,29 @@ export async function getClassAnalytics(classId: string) {
 
         const classDoc = await db.collection("classes").doc(classId).get();
         const totalStudents = classDoc.data()?.students?.length || 1; // Avoid division by zero
-
+        
         let totalPresents = 0;
+        
+        // Calculate stats based on VALID sessions
+        validSessions.forEach((session: any) => {
+            totalPresents += session.presentStudents?.length || 0;
+        });
+
+        // Map history for ALL sessions (to show cancelled ones in list)
         const history = sessions.map((session: any) => {
             const presentCount = session.presentStudents?.length || 0;
-            totalPresents += presentCount;
             const absentCount = Math.max(0, totalStudents - presentCount);
             
             return {
-                date: session.createdAt?.toDate ? session.createdAt.toDate().toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : "N/A",
+                id: session.id, 
+                date: session.createdAt?.toDate ? session.createdAt.toDate().toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : "N/A",
+                status: session.status, 
                 present: presentCount,
                 absent: absentCount
             };
         });
 
-        const averageAttendance = Math.round(totalPresents / totalSessions);
+        const averageAttendance = totalSessions > 0 ? Math.round(totalPresents / totalSessions) : 0;
         const attendanceRate = Math.round((averageAttendance / totalStudents) * 100);
 
         return {
@@ -490,23 +745,17 @@ export interface Material {
     isVisible?: boolean; // Default true
 }
 
+import { recoverMaterials } from "@/lib/material-recovery";
+
 export async function getMaterials(classId: string): Promise<Material[]> {
-    try {
-        const materialsSnapshot = await db.collection("classes").doc(classId).collection("materials")
-            .orderBy("classDate", "desc") // Sort by class date primarily
-            .orderBy("createdAt", "desc")
-            .get();
-            
-        return materialsSnapshot.docs.map(doc => ({
-            id: doc.id,
-            isVisible: doc.data().isVisible !== false, // Default to true if undefined
-            ...doc.data(),
-            // Ensure createdAt is always a string for the frontend
-            createdAt: doc.data().createdAt instanceof Date ? doc.data().createdAt.toISOString() : doc.data().createdAt
-        })) as Material[];
-    } catch (error) {
-        console.error("Error fetching materials:", error);
-        return [];
+    // New Robust Implementation
+    const recovery = await recoverMaterials(classId);
+    
+    if (recovery.success && recovery.data) {
+        return recovery.data;
+    } else {
+        console.warn(`[getMaterials] Fallback or Error: ${recovery.message}`);
+        return []; // Return empty array on failure to prevent UI crash
     }
 }
 
@@ -531,6 +780,53 @@ export async function addMaterial(classId: string, material: Omit<Material, "id"
             createdAt: serverTimestamp, // Immutable server-side timestamp
             targetMatricula: material.targetMatricula || null // Optional assignment
         });
+
+        // --- NOTIFICATION SYSTEM ---
+        // If material is visible, notify students
+        if (material.isVisible !== false) {
+            try {
+                // Fetch class details to get students
+                const classDoc = await db.collection("classes").doc(classId).get();
+                const classData = classDoc.data();
+                const students = classData?.students || [];
+                const className = classData?.name || "Aula";
+
+                // Filter target students if specific matricula is set
+                const targetStudents = material.targetMatricula 
+                    ? students.filter((s: any) => s.matricula === material.targetMatricula)
+                    : students;
+
+                // Create notifications in batch
+                const batch = db.batch();
+                let notificationCount = 0;
+
+                for (const student of targetStudents) {
+                    if (student.uid) {
+                        const notifRef = db.collection("notifications").doc();
+                        batch.set(notifRef, {
+                            userId: student.uid,
+                            title: "Novo Material Disponível",
+                            message: `Um novo material foi adicionado na disciplina ${className}: ${material.title}`,
+                            type: "material",
+                            link: `/student/materials`,
+                            read: false,
+                            createdAt: new Date()
+                        });
+                        notificationCount++;
+                    }
+                }
+
+                if (notificationCount > 0) {
+                    await batch.commit();
+                    console.log(`[Notification] Sent ${notificationCount} notifications for new material in ${classId}`);
+                }
+
+            } catch (notifError) {
+                console.error("[Notification] Failed to send material notification:", notifError);
+                // Do not fail the main action
+            }
+        }
+        // --- END NOTIFICATION SYSTEM ---
         
         return { 
             success: true, 
@@ -594,15 +890,57 @@ export async function removeStudentFromClass(classId: string, matricula: string)
     }
 }
 
+export async function updateMaterial(classId: string, materialId: string, data: Partial<Omit<Material, "id" | "createdAt">>) {
+    try {
+        await db.collection("classes").doc(classId).collection("materials").doc(materialId).update({
+            ...data,
+            updatedAt: new Date().toISOString()
+        });
+        revalidatePath(`/teacher/class/${classId}`);
+        return { success: true };
+    } catch (error) {
+        console.error("Error updating material:", error);
+        return { success: false, message: "Erro ao atualizar material." };
+    }
+}
+
+import { deletePhysicalFile, scanAndRestoreFiles } from "@/lib/file-manager";
+
 export async function deleteMaterial(classId: string, materialId: string) {
     try {
-        await db.collection("classes").doc(classId).collection("materials").doc(materialId).delete();
+        // 1. Get material to find file URL
+        const materialRef = db.collection("classes").doc(classId).collection("materials").doc(materialId);
+        const materialDoc = await materialRef.get();
+        
+        if (materialDoc.exists) {
+            const data = materialDoc.data();
+            if (data?.url) {
+                // 2. Delete physical file
+                await deletePhysicalFile(data.url);
+            }
+        }
+
+        // 3. Delete from DB
+        await materialRef.delete();
+        revalidatePath(`/teacher/class/${classId}`); // Add revalidate
         return { success: true };
     } catch (error) {
          console.error("Error deleting material:", error);
          return { success: false };
     }
 }
+
+export async function restoreClassFiles(classId: string) {
+    try {
+        const result = await scanAndRestoreFiles(classId);
+        revalidatePath(`/teacher/class/${classId}`);
+        return { success: true, ...result };
+    } catch (error) {
+        console.error("Error restoring files:", error);
+        return { success: false, message: "Erro ao executar restauração." };
+    }
+}
+
 
 export async function getAllTeacherStudents(teacherId: string) {
     try {
@@ -635,13 +973,14 @@ export async function getAllTeacherStudents(teacherId: string) {
                         email: s.email || null,
                         uid: s.uid || null,
                         classes: [classInfo],
-                        lastAccess: null // Placeholder
+                        lastAccess: null, // Placeholder
+                        avatarUrl: null // Placeholder
                     });
                 }
             });
         });
 
-        // 2. Second pass: Fetch real-time data (lastAccess) from users collection
+        // 2. Second pass: Fetch real-time data (lastAccess, name, email, avatar) from users collection
         if (studentMatriculas.size > 0) {
             // Firestore 'in' query limit is 10. We might need to batch or fetch individually if too many.
             // Since getAll supports arbitrary refs, let's use it if we have UIDs.
@@ -650,12 +989,13 @@ export async function getAllTeacherStudents(teacherId: string) {
             
             // Re-iterate map to collect UIDs
             const userRefs = [];
+            const matriculasWithoutUid = [];
+
             for (const s of studentsMap.values()) {
                 if (s.uid) {
                     userRefs.push(db.collection("users").doc(s.uid));
                 } else {
-                    // If no UID in class data (legacy?), we skip or query by matricula (slow)
-                    // Assuming most have UID.
+                    matriculasWithoutUid.push(s.matricula);
                 }
             }
 
@@ -667,14 +1007,20 @@ export async function getAllTeacherStudents(teacherId: string) {
                         const matricula = userData?.matricula;
                         if (matricula && studentsMap.has(matricula)) {
                             const student = studentsMap.get(matricula);
+                            // OVERWRITE with authoritative data from User Profile
                             student.lastAccess = userData?.lastAccess || null;
-                            // Also update name/email if changed
-                            student.name = userData?.name;
-                            student.email = userData?.email;
+                            student.name = userData?.name || student.name;
+                            student.email = userData?.email || student.email;
+                            student.avatarUrl = userData?.avatarUrl || null;
+                            student.phone = userData?.phone || null;
                         }
                     }
                 });
             }
+            
+            // Handle students without UID (Legacy or Import error)
+            // Ideally we should query by matricula, but 'in' limit applies.
+            // For MVP, we skip or handle individually if needed.
         }
 
         return Array.from(studentsMap.values());

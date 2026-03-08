@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Search, Filter, BookOpen, User, Clock, AlertCircle, X, GraduationCap, MapPin } from "lucide-react";
+import { Search, Filter, BookOpen, User, Clock, AlertCircle, X, GraduationCap, MapPin, Download, FileText } from "lucide-react";
 import { Input } from "@/components/ui/Input";
 import { Card } from "@/components/ui/Card";
 import { motion, AnimatePresence } from "framer-motion";
@@ -27,6 +27,7 @@ interface SubjectDetails extends Subject {
     description: string;
     room: string;
     syllabus: Syllabus;
+    syllabusUrl?: string; // Added
 }
 
 export default function SubjectsPage() {
@@ -80,7 +81,8 @@ export default function SubjectsPage() {
                     bibliographyComplementary: "Não informada"
                 },
                 description: data.description || "Sem descrição disponível.",
-                room: data.room || "N/A"
+                room: data.room || "N/A",
+                syllabusUrl: data.syllabusUrl || "" // Added
             });
         } catch (error) {
             console.error(error);
@@ -98,6 +100,7 @@ export default function SubjectsPage() {
 
         // Polling interval (3 seconds) to simulate real-time
         const interval = setInterval(async () => {
+            if (!selectedSubjectId) return; // Guard clause inside interval
             try {
                 const res = await fetch(`/api/v1/student/subjects/${selectedSubjectId}`);
                 if (res.ok) {
@@ -105,12 +108,13 @@ export default function SubjectsPage() {
                     setDetails(prev => {
                         if (!prev) return prev;
                         // Only update if description changed to avoid re-renders if possible
-                        if (prev.description !== data.description) {
+                        if (prev.description !== data.description || prev.syllabusUrl !== data.syllabusUrl) {
                             return { 
                                 ...prev, 
                                 description: data.description,
                                 // Also sync syllabus if needed, as it is part of description context usually
-                                syllabus: data.syllabus || prev.syllabus
+                                syllabus: data.syllabus || prev.syllabus,
+                                syllabusUrl: data.syllabusUrl || prev.syllabusUrl
                             };
                         }
                         return prev;
@@ -295,37 +299,19 @@ export default function SubjectsPage() {
                                         {/* Description */}
                                         <div>
                                             <h4 className="text-sm font-bold text-gray-900 uppercase tracking-wide mb-2 border-b pb-1">Descrição</h4>
-                                            <p className="text-gray-700 leading-relaxed whitespace-pre-wrap">{details.description}</p>
-                                        </div>
-
-                                        {/* Syllabus */}
-                                        <div>
-                                            <h4 className="text-sm font-bold text-gray-900 uppercase tracking-wide mb-2 border-b pb-1">Conteúdo Programático</h4>
-                                            <p className="text-gray-700 leading-relaxed whitespace-pre-wrap">
-                                                {details.syllabus?.content || "Conteúdo não informado."}
-                                            </p>
-                                        </div>
-
-                                        <div>
-                                            <h4 className="text-sm font-bold text-gray-900 uppercase tracking-wide mb-2 border-b pb-1">Objetivos</h4>
-                                            <p className="text-gray-700 leading-relaxed whitespace-pre-wrap">
-                                                {details.syllabus?.objectives || "Objetivos não informados."}
-                                            </p>
-                                        </div>
-
-                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                            <div>
-                                                <h4 className="text-sm font-bold text-gray-900 uppercase tracking-wide mb-2 border-b pb-1">Bibliografia Básica</h4>
-                                                <p className="text-sm text-gray-700 leading-relaxed whitespace-pre-wrap">
-                                                    {details.syllabus?.bibliographyBasic || "Não informada."}
-                                                </p>
-                                            </div>
-                                            <div>
-                                                <h4 className="text-sm font-bold text-gray-900 uppercase tracking-wide mb-2 border-b pb-1">Bibliografia Complementar</h4>
-                                                <p className="text-sm text-gray-700 leading-relaxed whitespace-pre-wrap">
-                                                    {details.syllabus?.bibliographyComplementary || "Não informada."}
-                                                </p>
-                                            </div>
+                                            <p className="text-gray-700 leading-relaxed whitespace-pre-wrap mb-4">{details.description}</p>
+                                            
+                                            {details.syllabusUrl && (
+                                                <a 
+                                                    href={details.syllabusUrl} 
+                                                    target="_blank" 
+                                                    rel="noopener noreferrer"
+                                                    className="inline-flex items-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium shadow-sm"
+                                                >
+                                                    <Download className="w-4 h-4 mr-2" />
+                                                    Baixar Plano de Ensino Completo (PDF)
+                                                </a>
+                                            )}
                                         </div>
                                     </div>
                                 )}

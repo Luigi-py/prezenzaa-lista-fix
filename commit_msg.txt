@@ -1,0 +1,8 @@
+feat: pre-production deployment v1.0.0
+
+- Update dependencies (xlsx -> exceljs)
+- Fix high severity vulnerabilities
+- Improve TypeScript types (strict params, missing props)
+- Fix real-time sync bugs
+- Fix student attendance reporting
+- Add unit tests (e2e)

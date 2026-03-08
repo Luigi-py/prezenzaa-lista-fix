@@ -46,6 +46,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
             description: classData?.description || "Sem descrição disponível.",
             schedule: classData?.schedule || "Não informado",
             room: classData?.room || "Não informado",
+            syllabusUrl: classData?.syllabusUrl || null, // Added syllabusUrl
             syllabus: classData?.syllabus || {
                 content: "Conteúdo não cadastrado.",
                 objectives: "Objetivos não cadastrados.",

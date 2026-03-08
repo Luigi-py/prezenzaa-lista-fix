@@ -8,8 +8,9 @@ const GradeSchema = z.object({
     studentId: z.string().optional(), // Optional if creating activity only
     studentName: z.string().optional(),
     title: z.string().min(1, "Título é obrigatório"),
-    score: z.coerce.number().min(0).max(10).optional(),
+    score: z.coerce.number().min(0, "A nota deve ser no mínimo 0").max(10, "A nota deve ser no máximo 10").optional(),
     weight: z.coerce.number().min(0).default(1),
+    term: z.string().optional(), // Added term (bimestre)
     date: z.string().optional(),
     observation: z.string().optional()
 });
@@ -53,7 +54,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
         const classId = id;
         const body = await request.json();
-        const { studentId, title, score, observation, weight, date } = GradeSchema.parse(body);
+        console.log(`[POST Grade] Class: ${classId}, Body:`, body);
+
+        const { studentId, title, score: rawScore, observation, weight, date, term } = GradeSchema.parse(body);
+        
+        // Round score to 1 decimal place if provided
+        const score = rawScore !== undefined ? Math.round(rawScore * 10) / 10 : undefined;
 
         // Verify class ownership
         const classDoc = await db.collection("classes").doc(classId).get();
@@ -66,19 +72,32 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         if (!querySnapshot.empty) {
             // Update existing assessment
             const doc = querySnapshot.docs[0];
-            const updates: any = { updatedAt: new Date().toISOString() };
             
-            // If studentId and score provided, update specific student score
+            // If studentId and score provided, update specific student score using set/merge for safety
             if (studentId && score !== undefined) {
-                updates[`scores.${studentId}`] = score;
-                if (observation) updates[`observations.${studentId}`] = observation;
-            }
-            
-            // Update metadata if provided
-            if (weight !== undefined) updates.weight = weight;
-            if (date) updates.date = date;
+                const setPayload: any = { 
+                    updatedAt: new Date().toISOString(),
+                    scores: { [studentId]: score }
+                };
+                
+                if (observation) {
+                    setPayload.observations = { [studentId]: observation };
+                }
+                
+                if (weight !== undefined) setPayload.weight = weight;
+                if (date) setPayload.date = date;
+                if (term) setPayload.term = term;
 
-            await doc.ref.update(updates);
+                await doc.ref.set(setPayload, { merge: true });
+            } else {
+                // Metadata only update
+                const updates: any = { updatedAt: new Date().toISOString() };
+                if (weight !== undefined) updates.weight = weight;
+                if (date) updates.date = date;
+                if (term) updates.term = term;
+                await doc.ref.update(updates);
+            }
+
             return apiResponse({ message: "Atividade atualizada com sucesso" });
         } else {
             // Create new assessment
@@ -86,6 +105,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
                 title,
                 date: date || new Date().toISOString(),
                 weight: weight || 1,
+                term: term || "1º Bimestre", // Default term
                 scores: {},
                 observations: {},
                 createdAt: new Date().toISOString(),

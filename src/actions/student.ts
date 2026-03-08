@@ -3,6 +3,7 @@
 import { db } from "@/lib/firebase-admin";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { sendWhatsAppMessage } from "@/lib/whatsapp";
 
 /**
  * Fetches comprehensive data for the student dashboard.
@@ -76,11 +77,13 @@ export async function getStudentData(userId: string) {
       name: userData?.name || "Estudante",
       matricula: userData?.matricula || "N/A",
       email: userData?.email || "",
+      phone: userData?.phone || "", // Added phone to return
       course: userData?.course || "Curso não definido",
       period: userData?.period || "1º Período",
-      profilePhoto: userData?.avatarUrl || null, // Mapped from avatarUrl
+      profilePhoto: userData?.avatarUrl || null,
       linkedinUrl: userData?.linkedinUrl || "",
       xp: userData?.gamification?.xp || 0,
+      notifications: userData?.notifications || { email: true, whatsapp: false }, // Added notifications
       badges: (userData?.gamification?.badges || []).map((b: any) => {
           if (typeof b === 'string') {
               return { name: b, color: "#3B82F6", icon: "star" }; // Default blue
@@ -104,6 +107,32 @@ export async function getStudentData(userId: string) {
  * @param {string} userId - The student's user ID
  * @returns {Promise<Array<Object>>} List of materials
  */
+export async function updateStudentProfile(userId: string, data: { name?: string; course?: string; phone?: string; profilePhoto?: string; notifications?: { email: boolean; whatsapp: boolean } }) {
+    try {
+        const userRef = db.collection("users").doc(userId);
+        const userDoc = await userRef.get();
+        
+        if (!userDoc.exists) {
+            return { success: false, message: "Usuário não encontrado" };
+        }
+
+        const updates: any = {};
+        if (data.name) updates.name = data.name;
+        if (data.course) updates.course = data.course;
+        if (data.phone) updates.phone = data.phone;
+        if (data.profilePhoto) updates.avatarUrl = data.profilePhoto; // Map profilePhoto to avatarUrl
+        if (data.notifications) updates.notifications = data.notifications; // Update notifications preference
+        
+        updates.updatedAt = new Date();
+
+        await userRef.update(updates);
+        return { success: true };
+    } catch (error) {
+        console.error("Error updating student profile:", error);
+        return { success: false, message: "Erro ao atualizar perfil" };
+    }
+}
+
 export async function getStudentMaterials(userId: string) {
     try {
         const userDoc = await db.collection("users").doc(userId).get();

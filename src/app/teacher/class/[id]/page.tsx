@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { 
   ArrowLeft, Users, FileText, BarChart2, Plus, Upload, 
-  Trash2, File, Image as ImageIcon, Video, Link as LinkIcon, Settings, Eye, EyeOff
+  Trash2, File, Image as ImageIcon, Video, Link as LinkIcon, Settings, Eye, EyeOff, X, RefreshCcw, Pencil
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -22,9 +22,15 @@ import {
   deleteClass,
   removeStudentFromClass,
   toggleMaterialVisibility,
+  updateMaterial,
+  recalculateSession,
+  getAllTeacherStudents,
+  restoreClassFiles,
   Material 
 } from "@/actions/teacher";
+import { getSession } from "@/actions/auth";
 import Papa from "papaparse";
+import { useToast } from "@/contexts/ToastContext";
 
 interface Student {
     name: string;
@@ -37,7 +43,7 @@ interface Analytics {
     attendanceRate: number;
     totalSessions: number;
     averageAttendance: number;
-    history: { date: string; present: number; absent: number }[];
+    history: { id: string; date: string; status: string; present: number; absent: number }[];
     distribution: { name: string; value: number }[];
 }
 
@@ -45,11 +51,22 @@ export default function ClassDetailsPage() {
   const params = useParams();
   const router = useRouter();
   const classId = params.id as string;
+  const { addToast } = useToast();
 
   const [activeTab, setActiveTab] = useState<"students" | "analytics" | "materials" | "settings">("students");
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [classData, setClassData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [teacherId, setTeacherId] = useState<string | null>(null);
+  const [recalculating, setRecalculating] = useState<string | null>(null);
+
+  useEffect(() => {
+      getSession().then(session => {
+          if (session && session.role === 'teacher') {
+              setTeacherId(session.uid);
+          }
+      });
+  }, []);
 
   // Students State
   const [students, setStudents] = useState<Student[]>([]);
@@ -67,13 +84,52 @@ export default function ClassDetailsPage() {
   const [newMaterial, setNewMaterial] = useState({ title: "", type: "pdf" as any, url: "", targetMatricula: "", classDate: new Date().toISOString().split('T')[0], isVisible: true });
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
+  
+  // Edit Material State
+  const [isEditMaterialOpen, setIsEditMaterialOpen] = useState(false);
+  const [editingMaterial, setEditingMaterial] = useState<Material | null>(null);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const [editMaterialForm, setEditMaterialForm] = useState({ title: "", type: "pdf" as any, url: "", targetMatricula: "", classDate: "", isVisible: true });
+  const [savingMaterial, setSavingMaterial] = useState(false);
+
+  const handleOpenEditMaterial = (material: Material) => {
+      setEditingMaterial(material);
+      setEditMaterialForm({
+          title: material.title,
+          type: material.type,
+          url: material.url,
+          targetMatricula: material.targetMatricula || "",
+          classDate: material.classDate || new Date().toISOString().split('T')[0],
+          isVisible: material.isVisible !== false
+      });
+      setIsEditMaterialOpen(true);
+  };
+
+  const handleUpdateMaterial = async (e: React.FormEvent) => {
+      e.preventDefault();
+      if (!editingMaterial) return;
+      
+      setSavingMaterial(true);
+      const res = await updateMaterial(classId, editingMaterial.id, editMaterialForm);
+      
+      if (res.success) {
+          setMaterials(prev => prev.map(m => m.id === editingMaterial.id ? { ...m, ...editMaterialForm } : m));
+          setIsEditMaterialOpen(false);
+          setEditingMaterial(null);
+          addToast("Material atualizado com sucesso!", "success");
+      } else {
+          addToast("Erro ao atualizar material.", "error");
+      }
+      setSavingMaterial(false);
+  };
+
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
       if (!file) return;
 
       if (file.size > 50 * 1024 * 1024) {
-          alert("O arquivo excede o limite de 50MB.");
+          addToast("O arquivo excede o limite de 50MB.", "error");
           return;
       }
 
@@ -103,10 +159,10 @@ export default function ClassDetailsPage() {
               type: file.name.endsWith('.pdf') ? 'pdf' : 'link' // Default fallback
           }));
           setUploadProgress(100);
-          alert("Upload concluído com sucesso!");
+          addToast("Upload concluído com sucesso!", "success");
       } catch (error) {
           console.error(error);
-          alert("Erro ao fazer upload do arquivo.");
+          addToast("Erro ao fazer upload do arquivo.", "error");
       } finally {
           setUploading(false);
       }
@@ -124,7 +180,8 @@ export default function ClassDetailsPage() {
           bibliographyBasic: "",
           bibliographyComplementary: ""
       },
-      totalClasses: "" // Added totalClasses
+      totalClasses: "",
+      syllabusUrl: "" // Added syllabusUrl
   });
   const [savingSettings, setSavingSettings] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
@@ -133,12 +190,12 @@ export default function ClassDetailsPage() {
   // Grades State
   const [isGradeModalOpen, setIsGradeModalOpen] = useState(false);
   const [selectedStudentForGrade, setSelectedStudentForGrade] = useState<Student | null>(null);
-  const [gradeForm, setGradeForm] = useState({ title: "Atividade", score: "", observation: "" });
+  const [gradeForm, setGradeForm] = useState({ title: "Atividade", score: "", observation: "", term: "1º Bimestre" });
   const [savingGrade, setSavingGrade] = useState(false);
 
   const handleOpenGradeModal = (student: Student) => {
       setSelectedStudentForGrade(student);
-      setGradeForm({ title: "Atividade", score: "", observation: "" });
+      setGradeForm({ title: "Atividade", score: "", observation: "", term: "1º Bimestre" });
       setIsGradeModalOpen(true);
   };
 
@@ -159,48 +216,103 @@ export default function ClassDetailsPage() {
           });
 
           if (res.ok) {
-              alert("Nota lançada com sucesso!");
+              addToast("Nota lançada com sucesso!", "success");
               setIsGradeModalOpen(false);
-              setGradeForm({ title: "Atividade", score: "", observation: "" });
+              setGradeForm({ title: "Atividade", score: "", observation: "", term: "1º Bimestre" });
           } else {
               const err = await res.json();
-              alert(err.message || "Erro ao lançar nota.");
+              console.error("Grade Error:", err);
+              
+              if (err.errors) {
+                  // Zod errors
+                  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                  const messages = err.errors.map((e: any) => `${e.path.join('.')}: ${e.message}`).join('\n');
+                  addToast(`Erro de validação:\n${messages}`, "error");
+              } else {
+                  addToast(err.message || err.detail || "Erro ao lançar nota.", "error");
+              }
           }
       } catch (error) {
           console.error(error);
-          alert("Erro de conexão.");
+          addToast("Erro de conexão.", "error");
       } finally {
           setSavingGrade(false);
       }
   };
 
+  const handleRecalculate = async (sessionId: string) => {
+      if (!confirm("Deseja recalcular as presenças desta aula baseando-se nos registros brutos? Use isso apenas se houver inconsistências.")) return;
+      
+      setRecalculating(sessionId);
+      const res = await recalculateSession(sessionId);
+      if (res.success) {
+          addToast(res.message, "success");
+          loadData(); // Refresh
+      } else {
+          addToast(res.message, "error");
+      }
+      setRecalculating(null);
+  };
+
   const loadData = useCallback(async () => {
     setLoading(true);
-    const data = await getClassDetails(classId);
-    if (data) {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const classData = data as any;
-        setClassData(classData);
-        setStudents((classData.students as Student[]) || []);
-        setSettings({
-            description: classData.description || "",
-            schedule: classData.schedule || "",
-            room: classData.room || "",
-            teacherName: classData.teacherName || "",
-            syllabus: classData.syllabus || { content: "", objectives: "", bibliographyBasic: "", bibliographyComplementary: "" },
-            totalClasses: classData.totalClasses || ""
-        });
-    }
-    
-    // Load other data in parallel
-    const stats = await getClassAnalytics(classId);
-    setAnalytics(stats);
+    try {
+        const data = await getClassDetails(classId);
+        if (data) {
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const classData = data as any;
+            setClassData(classData);
+            setStudents((classData.students as Student[]) || []);
+            setSettings({
+                description: classData.description || "",
+                schedule: classData.schedule || "",
+                room: classData.room || "",
+                teacherName: classData.teacherName || "",
+                syllabus: classData.syllabus || { content: "", objectives: "", bibliographyBasic: "", bibliographyComplementary: "" },
+                totalClasses: classData.totalClasses || "",
+                syllabusUrl: classData.syllabusUrl || ""
+            });
 
-    const mats = await getMaterials(classId);
-    setMaterials(mats);
-    
-    setLoading(false);
-  }, [classId]);
+            // Refresh students list with latest profile data
+            if (teacherId) {
+                // Ensure classData.students is not null/undefined before accessing
+                const currentStudents = classData.students || [];
+                
+                if (currentStudents.length > 0) {
+                    const allTeacherStudents = await getAllTeacherStudents(teacherId);
+                    
+                    // Filter those who are in this class
+                    const hydratedStudents = allTeacherStudents.filter((s: any) => 
+                        currentStudents.some((staticS: any) => staticS.matricula === s.matricula)
+                    );
+                    
+                    // Map back to Student interface
+                    const mergedStudents = currentStudents.map((staticS: any) => {
+                        const fresh = hydratedStudents.find((s: any) => s.matricula === staticS.matricula);
+                        return {
+                            ...staticS,
+                            name: fresh?.name || staticS.name,
+                            email: fresh?.email || staticS.email,
+                        };
+                    });
+                    
+                    setStudents(mergedStudents);
+                }
+            }
+        }
+        
+        // Load other data in parallel
+        const stats = await getClassAnalytics(classId);
+        setAnalytics(stats);
+
+        const mats = await getMaterials(classId);
+        setMaterials(mats);
+    } catch (error) {
+        console.error("Error loading class data:", error);
+    } finally {
+        setLoading(false);
+    }
+  }, [classId, teacherId]); // Added teacherId dependency
 
   useEffect(() => {
     // eslint-disable-next-line
@@ -212,13 +324,13 @@ export default function ClassDetailsPage() {
       e.preventDefault();
       const res = await addStudentToClass(classId, newStudent);
       if (res.success) {
-          alert("Estudante adicionado com sucesso!");
+          addToast("Estudante adicionado com sucesso!", "success");
           setStudents(prev => [...prev, { ...newStudent, uid: "temp-" + Date.now() }]); // Optimistic update
           setIsAddStudentOpen(false);
           setNewStudent({ name: "", matricula: "", email: "" });
           loadData(); // Refresh to be sure
       } else {
-          alert("Erro ao adicionar estudante.");
+          addToast("Erro ao adicionar estudante.", "error");
       }
   };
 
@@ -239,10 +351,10 @@ export default function ClassDetailsPage() {
 
               if (parsedStudents.length > 0) {
                   const res = await importStudentsFromCSV(classId, parsedStudents);
-                  alert(`Importação concluída: ${res.results.length} processados.`);
+                  addToast(`Importação concluída: ${res.results.length} processados.`, "success");
                   loadData();
               } else {
-                  alert("Nenhum estudante válido encontrado.");
+                  addToast("Nenhum estudante válido encontrado.", "warning");
               }
               setImporting(false);
           }
@@ -255,8 +367,9 @@ export default function ClassDetailsPage() {
           const res = await removeStudentFromClass(classId, matricula);
           if (res.success) {
               setStudents(prev => prev.filter(s => s.matricula !== matricula));
+              addToast("Estudante removido com sucesso.", "success");
           } else {
-              alert(res.message || "Erro ao remover estudante.");
+              addToast(res.message || "Erro ao remover estudante.", "error");
           }
       }
   };
@@ -280,14 +393,53 @@ export default function ClassDetailsPage() {
   };
 
   const handleToggleVisibility = async (materialId: string, currentStatus: boolean) => {
+      if (!teacherId) return;
       // Optimistic update
       setMaterials(prev => prev.map(m => m.id === materialId ? { ...m, isVisible: !currentStatus } : m));
       
-      const res = await toggleMaterialVisibility(classId, materialId, !currentStatus, "teacher-123"); // Assuming teacher-123 or get real ID
+      const res = await toggleMaterialVisibility(classId, materialId, !currentStatus, teacherId);
       if (!res.success) {
           // Revert if failed
           setMaterials(prev => prev.map(m => m.id === materialId ? { ...m, isVisible: currentStatus } : m));
-          alert("Erro ao alterar visibilidade.");
+          addToast("Erro ao alterar visibilidade.", "error");
+      }
+  };
+
+  const [uploadingSyllabus, setUploadingSyllabus] = useState(false);
+
+  const handleSyllabusUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+
+      if (file.size > 50 * 1024 * 1024) {
+          addToast("O arquivo excede o limite de 50MB.", "error");
+          return;
+      }
+
+      setUploadingSyllabus(true);
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("classId", classId);
+
+      try {
+          const res = await fetch("/api/v1/upload", {
+              method: "POST",
+              body: formData
+          });
+
+          if (!res.ok) {
+              const err = await res.json();
+              throw new Error(err.message || "Erro no upload");
+          }
+
+          const data = await res.json();
+          setSettings(prev => ({ ...prev, syllabusUrl: data.url }));
+          addToast("Plano de Ensino enviado com sucesso!", "success");
+      } catch (error) {
+          console.error(error);
+          addToast("Erro ao fazer upload do Plano de Ensino.", "error");
+      } finally {
+          setUploadingSyllabus(false);
       }
   };
 
@@ -297,7 +449,7 @@ export default function ClassDetailsPage() {
       
       const total = Number(settings.totalClasses);
       if (!total || total < 1 || total > 365) {
-          alert("O número total de aulas deve ser entre 1 e 365.");
+          addToast("O número total de aulas deve ser entre 1 e 365.", "warning");
           return;
       }
 
@@ -307,11 +459,32 @@ export default function ClassDetailsPage() {
           totalClasses: total // Ensure it's number
       });
       if (res.success) {
-          alert("Configurações salvas com sucesso!");
+          addToast("Configurações salvas com sucesso!", "success");
       } else {
-          alert("Erro ao salvar configurações.");
+          addToast("Erro ao salvar configurações.", "error");
       }
       setSavingSettings(false);
+  };
+
+  const [restoringFiles, setRestoringFiles] = useState(false);
+
+  const handleRestoreFiles = async () => {
+      setRestoringFiles(true);
+      const res = await restoreClassFiles(classId);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const data = res as any; // Quick fix for type inference if needed
+
+      if (data.success) {
+          if (data.restored > 0) {
+              addToast(`Sucesso! ${data.restored} arquivos órfãos foram restaurados e adicionados como rascunho.`, "success");
+              loadData(); // Refresh materials list
+          } else {
+              addToast("Nenhum arquivo perdido encontrado. Tudo certo!", "success");
+          }
+      } else {
+          addToast("Erro ao verificar arquivos.", "error");
+      }
+      setRestoringFiles(false);
   };
 
   const handleDeleteClass = async () => {
@@ -319,8 +492,9 @@ export default function ClassDetailsPage() {
       const res = await deleteClass(classId);
       if (res.success) {
           router.push("/teacher");
+          addToast("Turma excluída com sucesso.", "success");
       } else {
-          alert(res.message || "Erro ao excluir turma.");
+          addToast(res.message || "Erro ao excluir turma.", "error");
       }
       setDeleting(false);
   };
@@ -345,6 +519,13 @@ export default function ClassDetailsPage() {
                 <Button variant={activeTab === "students" ? "primary" : "ghost"} onClick={() => setActiveTab("students")}>
                     <Users className="w-4 h-4 mr-2" /> Estudantes
                 </Button>
+                <button
+                    onClick={() => loadData()}
+                    className="p-2 text-gray-500 hover:text-blue-600 rounded-lg hover:bg-gray-100 transition-colors"
+                    title="Sincronizar Lista"
+                >
+                    <RefreshCcw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+                </button>
                 <Button variant={activeTab === "analytics" ? "primary" : "ghost"} onClick={() => setActiveTab("analytics")}>
                     <BarChart2 className="w-4 h-4 mr-2" /> Relatórios
                 </Button>
@@ -400,7 +581,18 @@ export default function ClassDetailsPage() {
                         <tbody className="divide-y">
                             {students.map((student, i) => (
                                 <tr key={i} className="group hover:bg-gray-50">
-                                    <td className="py-3 pl-2 font-medium">{student.name}</td>
+                                    <td className="py-3 pl-2 font-medium">
+                                        <div className="flex items-center gap-3">
+                                            {/* Avatar (if available, we need to add avatar to Student interface first, but let's use a placeholder or initials for now) */}
+                                            <div className="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center text-blue-600 font-bold text-xs">
+                                                {student.name.substring(0, 2).toUpperCase()}
+                                            </div>
+                                            <div>
+                                                {student.name}
+                                                {/* Optional: Add indicator if synced */}
+                                            </div>
+                                        </div>
+                                    </td>
                                     <td className="py-3 text-gray-500 font-mono text-sm">{student.matricula}</td>
                                     <td className="py-3 text-gray-500">{student.email}</td>
                                     <td className="py-3 text-right">
@@ -436,7 +628,57 @@ export default function ClassDetailsPage() {
 
         {/* ANALYTICS TAB */}
         {activeTab === "analytics" && (
-            <ClassReports classId={classId} />
+            <div className="space-y-8">
+                <ClassReports classId={classId} />
+                
+                {analytics && analytics.history && analytics.history.length > 0 && (
+                    <Card className="p-6">
+                        <h3 className="text-lg font-bold mb-4">Histórico de Aulas</h3>
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-left text-sm">
+                                <thead className="bg-gray-50">
+                                    <tr>
+                                        <th className="px-4 py-2">Data</th>
+                                        <th className="px-4 py-2">Status</th>
+                                        <th className="px-4 py-2 text-center">Presenças</th>
+                                        <th className="px-4 py-2 text-center">Ausências</th>
+                                        <th className="px-4 py-2 text-right">Ações</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y">
+                                    {analytics.history.map((session) => (
+                                        <tr key={session.id}>
+                                            <td className="px-4 py-2">{session.date}</td>
+                                            <td className="px-4 py-2">
+                                                <span className={`px-2 py-1 rounded-full text-xs font-bold ${
+                                                    session.status === 'OPEN' ? 'bg-green-100 text-green-700' :
+                                                    session.status === 'CANCELLED' ? 'bg-red-100 text-red-700' :
+                                                    'bg-gray-100 text-gray-700'
+                                                }`}>
+                                                    {session.status === 'OPEN' ? 'Aberta' : 
+                                                     session.status === 'CANCELLED' ? 'Cancelada' : 'Finalizada'}
+                                                </span>
+                                            </td>
+                                            <td className="px-4 py-2 text-center">{session.present}</td>
+                                            <td className="px-4 py-2 text-center text-gray-500">{session.absent}</td>
+                                            <td className="px-4 py-2 text-right">
+                                                <button 
+                                                    onClick={() => handleRecalculate(session.id)}
+                                                    className="text-blue-600 hover:text-blue-800 p-1 flex items-center justify-end gap-1 ml-auto"
+                                                    title="Recalcular Presenças"
+                                                    disabled={recalculating === session.id}
+                                                >
+                                                    <RefreshCcw className={`w-4 h-4 ${recalculating === session.id ? 'animate-spin' : ''}`} />
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    </Card>
+                )}
+            </div>
         )}
 
         {/* MATERIALS TAB */}
@@ -465,7 +707,7 @@ export default function ClassDetailsPage() {
                             </h3>
                             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                                 {mats.map((material) => (
-                                    <div key={material.id} className="border rounded-xl p-4 hover:shadow-md transition-shadow bg-white flex items-start justify-between group">
+                                    <div key={material.id} className={`border rounded-xl p-4 hover:shadow-md transition-shadow bg-white flex flex-col justify-between group ${material.isVisible === false ? 'border-dashed border-gray-300' : ''}`}>
                                         <div className="flex items-start">
                                             <div className={`p-2 rounded-lg mr-3 ${material.isVisible !== false ? "bg-blue-50 text-blue-600" : "bg-gray-100 text-gray-400"}`}>
                                                 {material.type === 'pdf' && <File className="w-6 h-6" />}
@@ -473,37 +715,52 @@ export default function ClassDetailsPage() {
                                                 {material.type === 'video' && <Video className="w-6 h-6" />}
                                                 {material.type === 'link' && <LinkIcon className="w-6 h-6" />}
                                             </div>
-                                            <div>
-                                                <h4 className={`font-semibold line-clamp-1 ${material.isVisible !== false ? "text-gray-900" : "text-gray-500 italic"}`} title={material.title}>
-                                                    {material.title} {material.isVisible === false && "(Oculto)"}
+                                            <div className="flex-1 min-w-0">
+                                                <div className="flex items-center gap-2 mb-1">
+                                                    {material.isVisible === false ? (
+                                                        <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full">Rascunho</span>
+                                                    ) : (
+                                                        <span className="text-[10px] font-bold uppercase tracking-wider text-green-600 bg-green-50 px-2 py-0.5 rounded-full">Publicado</span>
+                                                    )}
+                                                </div>
+                                                <h4 className={`font-semibold line-clamp-1 ${material.isVisible !== false ? "text-gray-900" : "text-gray-500"}`} title={material.title}>
+                                                    {material.title}
                                                 </h4>
                                                 <p className="text-xs text-gray-500 mt-1">
                                                     Adicionado em {new Date(material.createdAt).toLocaleDateString('pt-BR')}
-                                                    {material.targetMatricula && (
-                                                        <span className="ml-2 text-blue-600 bg-blue-50 px-1 py-0.5 rounded">
-                                                            Para: {material.targetMatricula}
-                                                        </span>
-                                                    )}
                                                 </p>
+                                                {material.targetMatricula && (
+                                                    <span className="mt-2 inline-block text-xs font-medium text-blue-700 bg-blue-50 px-2 py-1 rounded">
+                                                        Apenas para: {material.targetMatricula}
+                                                    </span>
+                                                )}
                                             </div>
                                         </div>
-                                        <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                                        <div className="flex justify-end gap-2 mt-4 pt-2 border-t border-gray-100 opacity-0 group-hover:opacity-100 transition-opacity">
                                             <button 
                                                 onClick={() => handleToggleVisibility(material.id, material.isVisible !== false)}
-                                                className="text-gray-400 hover:text-blue-500 p-1"
-                                                title={material.isVisible !== false ? "Ocultar" : "Mostrar"}
+                                                className={`p-2 rounded-lg transition-colors ${material.isVisible !== false ? 'text-gray-500 hover:text-blue-600 hover:bg-blue-50' : 'text-blue-600 bg-blue-50 hover:bg-blue-100'}`}
+                                                title={material.isVisible !== false ? "Ocultar para alunos" : "Mostrar para alunos"}
                                             >
                                                 {material.isVisible !== false ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
                                             </button>
                                             <button 
+                                                onClick={() => handleOpenEditMaterial(material)}
+                                                className="p-2 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                                                title="Editar Material"
+                                            >
+                                                <Pencil className="w-4 h-4" />
+                                            </button>
+                                            <button 
                                                 onClick={() => handleDeleteMaterial(material.id)}
-                                                className="text-gray-400 hover:text-red-500 p-1"
-                                                title="Excluir"
+                                                className="p-2 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                                                title="Excluir Material"
                                             >
                                                 <Trash2 className="w-4 h-4" />
                                             </button>
                                         </div>
                                     </div>
+
                                 ))}
                             </div>
                         </div>
@@ -532,6 +789,44 @@ export default function ClassDetailsPage() {
                             onChange={e => setSettings({...settings, description: e.target.value})}
                         />
                         <p className="text-xs text-gray-500 mt-1">Essa informação ficará visível para os alunos.</p>
+                    </div>
+
+                    <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Plano de Ensino (PDF)</label>
+                        <div className="flex items-center gap-4">
+                            {settings.syllabusUrl ? (
+                                <div className="flex items-center gap-2 p-2 bg-blue-50 text-blue-700 rounded-lg border border-blue-100">
+                                    <FileText className="w-5 h-5" />
+                                    <a href={settings.syllabusUrl} target="_blank" rel="noreferrer" className="text-sm underline font-medium">
+                                        Visualizar Plano de Ensino Atual
+                                    </a>
+                                    <button 
+                                        type="button" 
+                                        onClick={() => setSettings({...settings, syllabusUrl: ""})}
+                                        className="ml-2 p-1 hover:bg-blue-100 rounded-full text-blue-500"
+                                        title="Remover"
+                                    >
+                                        <X className="w-4 h-4" />
+                                    </button>
+                                </div>
+                            ) : (
+                                <div className="border-2 border-dashed border-gray-300 rounded-lg p-4 w-full text-center hover:bg-gray-50 transition-colors relative">
+                                    <input 
+                                        type="file" 
+                                        accept=".pdf"
+                                        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                                        onChange={handleSyllabusUpload}
+                                        disabled={uploadingSyllabus}
+                                    />
+                                    <div className="flex flex-col items-center">
+                                        <Upload className={`w-6 h-6 mb-1 ${uploadingSyllabus ? 'text-blue-500 animate-bounce' : 'text-gray-400'}`} />
+                                        <span className="text-sm font-medium text-gray-600">
+                                            {uploadingSyllabus ? "Enviando..." : "Clique para enviar o PDF do Plano de Ensino"}
+                                        </span>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -584,9 +879,22 @@ export default function ClassDetailsPage() {
                             Excluir Turma
                         </Button>
 
-                        <Button type="submit" isLoading={savingSettings}>
-                            Salvar Alterações
-                        </Button>
+                        <div className="flex gap-2">
+                            <Button 
+                                type="button"
+                                variant="outline"
+                                onClick={handleRestoreFiles}
+                                isLoading={restoringFiles}
+                                className="border-blue-200 hover:bg-blue-50 text-blue-700"
+                                title="Verificar e restaurar arquivos perdidos"
+                            >
+                                <RefreshCcw className="w-4 h-4 mr-2" />
+                                Verificar Arquivos
+                            </Button>
+                            <Button type="submit" isLoading={savingSettings}>
+                                Salvar Alterações
+                            </Button>
+                        </div>
                     </div>
                 </form>
             </Card>
@@ -631,6 +939,20 @@ export default function ClassDetailsPage() {
                           value={gradeForm.title}
                           onChange={e => setGradeForm({...gradeForm, title: e.target.value})}
                       />
+                      <div>
+                          <label className="block text-sm font-medium text-gray-700 mb-1">Bimestre</label>
+                          <select
+                              className="w-full rounded-lg border border-gray-300 p-2 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                              value={gradeForm.term}
+                              onChange={e => setGradeForm({...gradeForm, term: e.target.value})}
+                          >
+                              <option value="1º Bimestre">1º Bimestre</option>
+                              <option value="2º Bimestre">2º Bimestre</option>
+                              <option value="3º Bimestre">3º Bimestre</option>
+                              <option value="4º Bimestre">4º Bimestre</option>
+                              <option value="Exame Final">Exame Final</option>
+                          </select>
+                      </div>
                       <Input 
                           label="Nota (0-10)" 
                           type="number"
@@ -777,6 +1099,71 @@ export default function ClassDetailsPage() {
                       <div className="flex justify-end gap-2 pt-2">
                           <Button type="button" variant="ghost" onClick={() => setIsAddMaterialOpen(false)}>Cancelar</Button>
                           <Button type="submit">Adicionar</Button>
+                      </div>
+                  </form>
+              </div>
+          </div>
+      )}
+
+      {/* MODAL: EDIT MATERIAL */}
+      {isEditMaterialOpen && (
+          <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+              <div className="bg-white rounded-xl shadow-xl w-full max-w-md p-6">
+                  <h3 className="text-lg font-bold mb-4">Editar Material</h3>
+                  <form onSubmit={handleUpdateMaterial} className="space-y-4">
+                      <Input 
+                          label="Título" 
+                          required 
+                          value={editMaterialForm.title}
+                          onChange={e => setEditMaterialForm({...editMaterialForm, title: e.target.value})}
+                      />
+                      <div>
+                          <label className="block text-sm font-medium text-gray-700 mb-1">Tipo</label>
+                          <select 
+                              className="w-full rounded-lg border border-gray-300 p-2"
+                              value={editMaterialForm.type}
+                              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                              onChange={e => setEditMaterialForm({...editMaterialForm, type: e.target.value as any})}
+                      >
+                          <option value="pdf">PDF / Arquivo</option>
+                          <option value="image">Imagem</option>
+                              <option value="video">Vídeo</option>
+                              <option value="link">Link</option>
+                          </select>
+                      </div>
+
+                      <Input 
+                          label="Data da Aula" 
+                          type="date"
+                          required
+                          value={editMaterialForm.classDate}
+                          onChange={e => setEditMaterialForm({...editMaterialForm, classDate: e.target.value})}
+                      />
+                      <Input 
+                          label="URL / Arquivo" 
+                          placeholder="http://..."
+                          value={editMaterialForm.url}
+                          onChange={e => setEditMaterialForm({...editMaterialForm, url: e.target.value})}
+                      />
+                      <Input 
+                          label="Matrícula do Estudante (Opcional)" 
+                          placeholder="Ex: 2026001 (Deixe vazio para todos)"
+                          value={editMaterialForm.targetMatricula || ""}
+                          onChange={e => setEditMaterialForm({...editMaterialForm, targetMatricula: e.target.value})}
+                      />
+                      <div className="flex items-center space-x-2">
+                          <input 
+                              type="checkbox" 
+                              id="isVisibleEdit" 
+                              checked={editMaterialForm.isVisible !== false}
+                              onChange={e => setEditMaterialForm({...editMaterialForm, isVisible: e.target.checked})}
+                              className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
+                          />
+                          <label htmlFor="isVisibleEdit" className="text-sm text-gray-700">Visível para alunos</label>
+                      </div>
+                      <div className="flex justify-end gap-2 pt-2">
+                          <Button type="button" variant="ghost" onClick={() => setIsEditMaterialOpen(false)}>Cancelar</Button>
+                          <Button type="submit" isLoading={savingMaterial}>Salvar Alterações</Button>
                       </div>
                   </form>
               </div>

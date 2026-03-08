@@ -75,24 +75,35 @@ export async function login(role: "student" | "teacher", identifier: string, cod
                     if (!targetMatricula) {
                         const emailCheck = await db.collection("users").where("email", "==", email).limit(1).get();
                         if (!emailCheck.empty) {
-                            targetMatricula = emailCheck.docs[0].data().matricula;
-                            console.log(`[STUDENT LOGIN] Found existing Firestore user for email ${email}. Matricula: ${targetMatricula}`);
-                        }
+                        targetMatricula = emailCheck.docs[0].data().matricula;
+                        console.log(`[STUDENT LOGIN] Found existing Firestore user for email ${email}. Matricula: ${targetMatricula}`);
                     }
+                }
 
-                    if (!targetMatricula) {
-                        return { success: false, message: "Para o primeiro acesso, é obrigatório informar sua Matrícula." };
+                if (!targetMatricula) {
+                    return { success: false, message: "Para o primeiro acesso, é obrigatório informar sua Matrícula." };
+                }
+                
+                // Check if matricula is already taken by another user
+                console.log(`[STUDENT REGISTER] Checking availability of matricula: ${targetMatricula}`);
+                
+                // NEW: Use limit(1) and error handling to avoid QUOTA EXCEEDED
+                let matriculaCheck;
+                try {
+                    matriculaCheck = await db.collection("users")
+                    .where("matricula", "==", targetMatricula)
+                    .where("role", "==", "student")
+                    .limit(1)
+                    .get();
+                } catch (dbError: any) {
+                    if (dbError.code === 8 || dbError.message?.includes("RESOURCE_EXHAUSTED")) {
+                        console.error("Firestore Quota Exceeded during registration check.");
+                        return { success: false, message: "Serviço temporariamente indisponível (Cota excedida). Tente novamente mais tarde." };
                     }
+                    throw dbError;
+                }
                     
-                    // Check if matricula is already taken by another user
-                    console.log(`[STUDENT REGISTER] Checking availability of matricula: ${targetMatricula}`);
-                    const matriculaCheck = await db.collection("users")
-                        .where("matricula", "==", targetMatricula)
-                        .where("role", "==", "student")
-                        .limit(1)
-                        .get();
-                        
-                    if (!matriculaCheck.empty) {
+                if (!matriculaCheck.empty) {
                         // Check if the email matches the existing matricula
                         const existingUser = matriculaCheck.docs[0].data();
                         

@@ -6,9 +6,11 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { createSession, getClasses, closeSession, ClassData, importStudentsFromCSV, createClass } from "@/actions/teacher";
+import { getSession } from "@/actions/auth";
 import Papa from "papaparse";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
+import { useToast } from "@/contexts/ToastContext";
 
 export default function TeacherDashboard() {
   const [loading, setLoading] = useState(true); // Initial loading true
@@ -17,7 +19,9 @@ export default function TeacherDashboard() {
   const [selectedClassId, setSelectedClassId] = useState<string | null>(null);
   const [useLocation, setUseLocation] = useState(false);
   const [sendWhatsApp, setSendWhatsApp] = useState(false);
+  const [teacherId, setTeacherId] = useState<string | null>(null);
   const router = useRouter();
+  const { addToast } = useToast();
   
   // Create Class Modal State
   const [isCreateClassModalOpen, setIsCreateClassModalOpen] = useState(false);
@@ -37,21 +41,34 @@ export default function TeacherDashboard() {
   });
 
   useEffect(() => {
+    getSession().then(session => {
+        if (session && session.role === 'teacher') {
+            setTeacherId(session.uid);
+        } else {
+            console.warn("No teacher session found");
+            setLoading(false); // Stop loading if no session
+        }
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!teacherId) return;
+
     // Load classes
     // setLoading(true); // Removed to avoid sync setState warning
-    getClasses("teacher-123")
+    getClasses(teacherId)
       .then(setClasses)
       .catch((err) => {
           console.error(err);
-          alert("Erro ao carregar turmas. Verifique sua conexão.");
+          addToast("Erro ao carregar turmas. Verifique sua conexão.", "error");
       })
       .finally(() => setLoading(false));
-  }, []);
+  }, [teacherId]);
 
   const handleStartSession = async (classId?: string) => {
     const targetClassId = classId || selectedClassId;
     if (!targetClassId) {
-        alert("Selecione uma turma primeiro.");
+        addToast("Selecione uma turma primeiro.", "warning");
         return;
     }
 
@@ -60,7 +77,7 @@ export default function TeacherDashboard() {
 
     if (useLocation) {
         if (!("geolocation" in navigator)) {
-             alert("Geolocalização não suportada neste navegador. A sessão será criada sem validação.");
+             addToast("Geolocalização não suportada neste navegador. A sessão será criada sem validação.", "warning");
         } else {
             try {
                 const position = await new Promise<GeolocationPosition>((resolve, reject) => {
@@ -85,7 +102,7 @@ export default function TeacherDashboard() {
                 else if (error.code === 2) msg = "Localização indisponível. Verifique seu GPS.";
                 else if (error.code === 3) msg = "Tempo limite esgotado ao obter localização.";
                 
-                alert(`${msg} A sessão será criada sem validação geográfica.`);
+                addToast(`${msg} A sessão será criada sem validação geográfica.`, "warning");
             }
         }
     }
@@ -93,21 +110,46 @@ export default function TeacherDashboard() {
     const { sessionId, pin } = await createSession(targetClassId, location, sendWhatsApp);
     setActiveSession({ id: sessionId, pin });
     setLoading(false);
+    
+    if (sendWhatsApp) {
+        addToast("Sessão iniciada e mensagens de WhatsApp enviadas!", "success");
+    } else {
+        addToast("Sessão iniciada com sucesso!", "success");
+    }
   };
   
+  // Removed custom modal state
+  // const [modalMessage, setModalMessage] = useState<{ title: string; message: string; type: "success" | "error" | "warning" } | null>(null);
+
   const handleCloseSession = async () => {
       if (!activeSession) return;
-      await closeSession(activeSession.id);
-      setActiveSession(null);
+      
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const res: any = await closeSession(activeSession.id);
+      
+      if (res && res.success) {
+          setActiveSession(null);
+          if (res.warning) {
+              addToast(res.message, "warning");
+          } else {
+              addToast("Aula finalizada com sucesso!", "success");
+          }
+      } else {
+          addToast("Erro ao finalizar aula.", "error");
+      }
   }
 
   const handleCreateClass = async (e: React.FormEvent) => {
       e.preventDefault();
       if (!formData.name.trim()) return;
+      if (!teacherId) {
+          addToast("Sessão inválida. Faça login novamente.", "error");
+          return;
+      }
 
       setCreatingClass(true);
       // Call createClass with the full object
-      const result = await createClass("teacher-123", formData);
+      const result = await createClass(teacherId, formData);
       
       if (result.success && result.class) {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -121,8 +163,9 @@ export default function TeacherDashboard() {
               year: new Date().getFullYear(),
               gamification: { enabled: false, pointsPerAttendance: 10, badgesEnabled: true }
           });
+          addToast("Turma criada com sucesso!", "success");
       } else {
-          alert(result.message || "Erro ao criar turma.");
+          addToast(result.message || "Erro ao criar turma.", "error");
       }
       setCreatingClass(false);
   }
@@ -144,19 +187,19 @@ export default function TeacherDashboard() {
               }).filter(s => s.matricula && s.email); // Basic validation
 
               if (students.length === 0) {
-                  alert("Nenhum estudante válido encontrado no CSV. Verifique as colunas (matricula, name, email).");
+                  addToast("Nenhum estudante válido encontrado no CSV. Verifique as colunas (matricula, name, email).", "warning");
                   return;
               }
 
               if (confirm(`Importar ${students.length} estudantes para esta turma?`)) {
                   try {
                     const res = await importStudentsFromCSV(classId, students);
-                    alert(`Importação concluída! ${res.results.length} processados.`);
+                    addToast(`Importação concluída! ${res.results.length} processados.`, "success");
                     // Refresh classes
-                    getClasses("teacher-123").then(setClasses);
+                    if (teacherId) getClasses(teacherId).then(setClasses);
                   } catch (err) {
                       console.error(err);
-                      alert("Erro na importação.");
+                      addToast("Erro na importação.", "error");
                   }
               }
           }
@@ -301,6 +344,8 @@ export default function TeacherDashboard() {
         </Card>
       </div>
 
+      {/* Custom Message Modal - Removed in favor of Toast */}
+      
       {/* Create Class Modal - Full Form */}
       {isCreateClassModalOpen && (
           <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">

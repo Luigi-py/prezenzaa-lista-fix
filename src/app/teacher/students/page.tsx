@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { getClasses, getAllTeacherStudents, ClassData, removeStudentFromClass, resetStudentPassword, updateStudentMatricula, getStudentContactInfo, getStudentProfile, updateStudentProfile } from "@/actions/teacher";
+import { getSession } from "@/actions/auth";
 
 interface Badge {
     id: string;
@@ -53,16 +54,26 @@ export default function StudentsPage() {
     const [isPhoneVisible, setIsPhoneVisible] = useState(false);
     const [profileData, setProfileData] = useState({ name: "", email: "", phone: "", matricula: "", privateNotes: "" });
     const [isNotesVisible, setIsNotesVisible] = useState(false);
+    const [teacherId, setTeacherId] = useState<string | null>(null);
+
+    useEffect(() => {
+        getSession().then(session => {
+            if (session && session.role === 'teacher') {
+                setTeacherId(session.uid);
+            }
+        });
+    }, []);
 
     useEffect(() => {
         const fetchData = async () => {
+            if (!teacherId) return;
             setLoading(true);
             try {
-                const classesData = await getClasses("teacher-123");
+                const classesData = await getClasses(teacherId);
                 setClasses(classesData);
 
                 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                const studentsData: any[] = await getAllTeacherStudents("teacher-123");
+                const studentsData: any[] = await getAllTeacherStudents(teacherId);
                 
                 setAllStudents(studentsData);
                 setFilteredStudents(studentsData);
@@ -80,7 +91,7 @@ export default function StudentsPage() {
         };
         
         fetchData();
-    }, []);
+    }, [teacherId]);
 
     // ... existing filter logic ...
     useEffect(() => {
@@ -238,9 +249,9 @@ export default function StudentsPage() {
     };
 
     const handleUpdateMatricula = async () => {
-        if (!selectedStudent || !newMatricula) return;
+        if (!selectedStudent || !newMatricula || !teacherId) return;
         
-        const res = await updateStudentMatricula(selectedStudent.matricula, newMatricula, "teacher-123");
+        const res = await updateStudentMatricula(selectedStudent.matricula, newMatricula, teacherId);
         if (res.success) {
             alert("Matrícula atualizada com sucesso!");
             // Update local state

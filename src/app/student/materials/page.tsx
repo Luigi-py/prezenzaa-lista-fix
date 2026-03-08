@@ -5,6 +5,7 @@ import { FileText, Video, Image as ImageIcon, Link as LinkIcon, Download, Search
 import { Input } from "@/components/ui/Input";
 import { Card } from "@/components/ui/Card";
 import { motion } from "framer-motion";
+import { useToast } from "@/contexts/ToastContext";
 
 interface Material {
     id: string;
@@ -18,6 +19,7 @@ interface Material {
 
 export default function MaterialsPage() {
     const [materials, setMaterials] = useState<Material[]>([]);
+    const { addToast } = useToast();
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState("");
     const [filterType, setFilterType] = useState<"all" | "pdf" | "video" | "image">("all");
@@ -27,6 +29,24 @@ export default function MaterialsPage() {
     useEffect(() => {
         fetchMaterials();
     }, []);
+
+    useEffect(() => {
+        let interval: NodeJS.Timeout;
+        if (downloading) {
+            interval = setInterval(() => {
+                setProgress((prev) => (prev >= 100 ? 100 : prev + 10));
+            }, 200);
+        }
+        return () => clearInterval(interval);
+    }, [downloading]);
+
+    useEffect(() => {
+        if (progress === 100 && downloading) {
+            addToast("Download concluído!", "success");
+            setDownloading(null);
+            setProgress(0);
+        }
+    }, [progress, downloading, addToast]);
 
     const fetchMaterials = async () => {
         try {
@@ -44,18 +64,6 @@ export default function MaterialsPage() {
         if (downloading) return;
         setDownloading(id);
         setProgress(0);
-        
-        const interval = setInterval(() => {
-            setProgress(prev => {
-                if (prev >= 100) {
-                    clearInterval(interval);
-                    setDownloading(null);
-                    alert("Download concluído!");
-                    return 0;
-                }
-                return prev + 10;
-            });
-        }, 200);
     };
 
     const filteredMaterials = materials.filter(mat => {

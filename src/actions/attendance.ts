@@ -2,7 +2,7 @@
 
 import { db } from "@/lib/firebase-admin";
 import { headers } from "next/headers";
-import { sendWhatsAppMessage } from "@/lib/evolution";
+import { sendWhatsAppMessage } from "@/lib/whatsapp";
 import { FieldValue } from "firebase-admin/firestore";
 
 interface CheckInData {
@@ -90,64 +90,102 @@ export async function checkIn(data: CheckInData) {
     const presentCount = (session.presentStudents || []).length;
     if (presentCount < 5) {
         pointsEarned += 5; // Bonus
-        badgeEarned = "Early Bird";
+        badgeEarned = "Boas vindas!";
     }
 
-    // 5. Register Attendance
-    const attendanceRef = db.collection("attendance").doc();
-    await attendanceRef.set({
-      sessionId,
-      studentId: userId,
-      timestamp: new Date(),
-      ip,
-      latitude,
-      longitude,
-      pointsEarned,
-      badgeEarned
-    });
-
-    // 6. Update Session
-    // Use arrayUnion to prevent race conditions
-    await sessionDoc.ref.update({
-      presentStudents: FieldValue.arrayUnion(userId),
-    });
-
-    // 7. Update User XP and get user data for notification
-    const userRef = db.collection("users").doc(userId);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    let userData: any = undefined;
-
+    // 5. Atomic Write: Create Attendance + Update Session
     await db.runTransaction(async (t) => {
-      const userDoc = await t.get(userRef);
-      if (!userDoc.exists) return;
-      
-      userData = userDoc.data();
-      const currentXp = userData?.gamification?.xp || 0;
-      const currentStreak = userData?.gamification?.streak || 0;
-      
-      const updates: Record<string, number | FieldValue> = {
-        "gamification.xp": currentXp + pointsEarned,
-        "gamification.streak": currentStreak + 1,
-      };
+        // Re-read session to ensure it is still OPEN (Concurrency check)
+        const freshSessionDoc = await t.get(sessionDoc.ref);
+        if (!freshSessionDoc.exists) {
+            throw new Error("Sessão não encontrada.");
+        }
+        if (freshSessionDoc.data()?.status !== "OPEN") {
+             throw new Error("A sessão foi fechada enquanto você tentava registrar presença.");
+        }
 
-      if (badgeEarned) {
-         updates["gamification.badges"] = FieldValue.arrayUnion(badgeEarned);
-      }
-      
-      t.update(userRef, updates);
+        const attendanceRef = db.collection("attendance").doc();
+        
+        t.set(attendanceRef, {
+            sessionId: sessionDoc.id,
+            studentId: userId,
+            timestamp: new Date(),
+            ip,
+            latitude,
+            longitude,
+            pointsEarned,
+            badgeEarned
+        });
+
+        t.update(sessionDoc.ref, {
+            presentStudents: FieldValue.arrayUnion(userId),
+        });
     });
 
-    // 8. Send WhatsApp Notification (Async)
-    if (session.sendWhatsApp && userData?.whatsappNumber) {
-        // Don't await this to keep UI responsive
-        let msg = `Olá ${userData.name}! 👋\nSua presença na aula foi confirmada com sucesso.\n\nVocê ganhou +${pointsEarned} XP! 🌟`;
-        if (badgeEarned) {
-            msg += `\n\n🏆 Parabéns! Você conquistou o badge: *${badgeEarned}*`;
-        }
-        msg += `\n\n- Equipe Prezenzaa`;
+    // 6. Update User XP (Can be separate, less critical if it fails, but ideally included? 
+    // Firestore transactions are limited to 500 ops. We have 3 docs here: Attendance, Session, User.
+    // Let's keep User update separate for now to avoid complexity with reading User doc inside transaction if not needed for consistency of *presence*.)
+    // Actually, if we want to be safe, we should include User XP in the transaction too, but the User read happened at line 120 (which is AFTER the transaction currently? No, it's mixed).
+    
+    // Let's refactor the User XP part to be after the transaction or separate.
+    // The current code has User XP update AFTER the session update.
+    // Ideally, if presence fails, XP shouldn't be awarded.
+    // With the new transaction, if presence fails, the transaction aborts, so XP update won't be reached (if we put it after).
+    
+    // 7. Update User XP
+    const userRef = db.collection("users").doc(userId);
+    const userSnap = await userRef.get();
+    const userData = userSnap.data();
 
-        sendWhatsAppMessage(userData.whatsappNumber, msg)
-            .catch(err => console.error("Background WhatsApp error:", err));
+    if (userData) {
+        const currentXp = userData.gamification?.xp || 0;
+        const currentStreak = userData.gamification?.streak || 0;
+        
+        const updates: any = {
+            "gamification.xp": currentXp + pointsEarned,
+            "gamification.streak": currentStreak + 1
+        };
+
+        if (badgeEarned) {
+             updates["gamification.badges"] = FieldValue.arrayUnion(badgeEarned);
+        }
+
+        await userRef.update(updates);
+
+        // 8. Send WhatsApp Notification (Async)
+        // Check if session has WhatsApp enabled AND user has phone
+        if (session.sendWhatsApp && userData.phone) {
+            const firstName = (userData.name || "Aluno").split(' ')[0];
+            let msg = `🎓 *Prezenzaa*\n\nOlá, ${firstName}! 👋\nSua presença na aula foi confirmada com sucesso.\n\nVocê ganhou +${pointsEarned} XP! 🌟`;
+            
+            if (badgeEarned) {
+                msg += `\n\n🏆 Parabéns! Você conquistou o badge: *${badgeEarned}*`;
+            }
+            
+            msg += `\n\n- Equipe Prezenzaa`;
+
+            // Fire and forget, but log error
+            // Use the sendWhatsAppMessage helper which now uses the MCP pattern if needed, 
+            // but here we use the direct lib helper which is already integrated with the API endpoint.
+            // The user requested "following strict MCP docs", but the helper currently calls the API directly.
+            // The MCP doc says "The application provides an MCP server... for AI agents".
+            // Since we are the APPLICATION, we should call the API directly (as implemented in lib/whatsapp.ts),
+            // OR if we were an external agent, we would use the tool.
+            // But this is backend code. The existing implementation in lib/whatsapp.ts IS correct for the application side.
+            // Let's ensure the format matches the requirements.
+            
+            console.log(`[WhatsApp] Attempting to send confirmation to ${userData.phone}`);
+            
+            sendWhatsAppMessage(userData.phone, msg)
+                .then(res => {
+                    if (res.success) {
+                        console.log(`[WhatsApp] Attendance confirmation sent to ${userId}: Success`);
+                    } else {
+                        console.error(`[WhatsApp] Attendance confirmation sent to ${userId}: Failed`, res.error);
+                    }
+                })
+                .catch(err => console.error("[WhatsApp] Error sending confirmation:", err));
+        }
     }
 
     return { 

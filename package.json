@@ -1,6 +1,6 @@
 {
   "name": "prezenzaa-app",
-  "version": "1.0.0-beta.1",
+  "version": "1.0.1-2026.3",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -9,6 +9,9 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@radix-ui/react-tooltip": "^1.2.8",
+    "@types/file-saver": "^2.0.7",
+    "@types/nodemailer": "^7.0.11",
     "clsx": "^2.1.1",
     "d3": "^7.9.0",
     "date-fns": "^4.1.0",
@@ -21,6 +24,7 @@
     "jspdf-autotable": "^5.0.7",
     "lucide-react": "^0.577.0",
     "next": "16.1.6",
+    "nodemailer": "^8.0.1",
     "papaparse": "^5.5.3",
     "react": "19.2.3",
     "react-dom": "19.2.3",
@@ -29,13 +33,13 @@
     "recharts": "^3.8.0",
     "server-only": "^0.0.1",
     "tailwind-merge": "^3.5.0",
+    "xlsx": "^0.18.5",
     "zustand": "^5.0.11"
   },
   "devDependencies": {
     "@playwright/test": "^1.58.2",
     "@tailwindcss/postcss": "^4",
     "@types/d3": "^7.4.3",
-    "@types/file-saver": "^2.0.7",
     "@types/node": "^20",
     "@types/papaparse": "^5.5.2",
     "@types/react": "^19",

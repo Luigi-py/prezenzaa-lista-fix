@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { motion } from "framer-motion";
-import { getStudentData } from "@/actions/student";
+import { getStudentData, updateStudentProfile } from "@/actions/student";
 import { getSession } from "@/actions/auth";
 
 export default function SettingsPage() {
@@ -27,6 +27,10 @@ export default function SettingsPage() {
                 const data = await getStudentData(session.uid);
                 // eslint-disable-next-line @typescript-eslint/no-explicit-any
                 setUserData(data || { name: session.name, email: (session as any).email, course: "" });
+                
+                if (data && data.notifications) {
+                    setNotifications(data.notifications);
+                }
             }
         };
         loadData();
@@ -34,13 +38,30 @@ export default function SettingsPage() {
 
     const handleSave = async () => {
         setLoading(true);
-        // Simulate API call to save preferences
-        // In real implementation: await updateStudentProfile(userData);
-        setTimeout(() => {
+        try {
+            const session = await getSession();
+            if (!session?.uid) return;
+
+            const res = await updateStudentProfile(session.uid, {
+                name: userData.name,
+                course: userData.course,
+                phone: userData.phone,
+                profilePhoto: userData.profilePhoto,
+                notifications // Pass notifications object
+            });
+
+            if (res.success) {
+                setSuccess("Configurações salvas com sucesso!");
+                setTimeout(() => setSuccess(""), 3000);
+            } else {
+                alert("Erro ao salvar: " + res.message);
+            }
+        } catch (error) {
+            console.error(error);
+            alert("Erro ao salvar configurações.");
+        } finally {
             setLoading(false);
-            setSuccess("Configurações salvas com sucesso!");
-            setTimeout(() => setSuccess(""), 3000);
-        }, 1500);
+        }
     };
 
     const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -132,14 +153,11 @@ export default function SettingsPage() {
                                     </div>
                                     <div>
                                         <label className="block text-sm font-medium text-gray-700 mb-1">Curso</label>
-                                        <select 
+                                        <Input 
                                             value={userData.course} 
                                             onChange={(e) => setUserData({...userData, course: e.target.value})}
-                                            className="w-full bg-white border border-gray-200 rounded-lg p-2.5 focus:ring-blue-500 focus:border-blue-500"
-                                        >
-                                            <option value="">Selecione um curso</option>
-                                            {courses.map(c => <option key={c} value={c}>{c}</option>)}
-                                        </select>
+                                            placeholder="Digite o nome do curso"
+                                        />
                                     </div>
                                     <div>
                                         <label className="block text-sm font-medium text-gray-700 mb-1">Telefone</label>
