@@ -359,11 +359,20 @@ export default function ClassDetailsPage() {
 
               if (parsedStudents.length > 0) {
                   const res = await importStudentsFromCSV(classId, parsedStudents);
-                  addToast(`Importação concluída: ${res.results.length} processados.`, "success");
-                  loadData();
+                  if (res.success) {
+                      addToast(`Importação concluída: ${res.results.length} processados.`, "success");
+                      loadData();
+                  } else {
+                      addToast("Erro ao processar importação.", "error");
+                  }
               } else {
                   addToast("Nenhum estudante válido encontrado no CSV. Verifique as colunas (matricula, name/nome).", "warning");
               }
+              setImporting(false);
+          },
+          error: (error) => {
+              console.error("CSV Parse Error:", error);
+              addToast("Erro ao ler o arquivo CSV.", "error");
               setImporting(false);
           }
       });
