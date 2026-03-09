@@ -1,0 +1,9 @@
+{
+  "total": 38,
+  "success": 37,
+  "failed": 0,
+  "skipped": 1,
+  "details": [
+    "SKIPPED: Missing data for row: {\"matricula\":\"\",\"Nome\":\"\"}"
+  ]
+}
