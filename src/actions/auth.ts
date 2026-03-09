@@ -45,7 +45,8 @@ async function verifyPasswordWithFirebase(email: string, password: string) {
     const apiKey = process.env.FIREBASE_API_KEY;
     if (!apiKey) {
         console.warn("FIREBASE_API_KEY not set. Real authentication disabled.");
-        throw new Error("Configuration Error");
+        // Throw specific error to be caught
+        throw new Error("SERVER_CONFIG_ERROR: Missing FIREBASE_API_KEY");
     }
     
     const url = `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${apiKey}`;
@@ -324,9 +325,13 @@ export async function login(role: "student" | "teacher", identifier: string, cod
                      
                      const verifiedUid = await verifyPasswordWithFirebase(identifier, codeOrPassword);
                      uid = verifiedUid;
-                 } catch (e) {
+                 } catch (e: any) {
                      // Fallback for other users (simulate failure since we can't verify generic passwords here)
-                     return { success: false, message: "Email ou senha incorretos." };
+                     console.error("Login verify error:", e.message);
+                     if (e.message.includes("SERVER_CONFIG_ERROR")) {
+                         return { success: false, message: "Erro de configuração no servidor (API Key)." };
+                     }
+                     return { success: false, message: "Email ou senha incorretos (V2)." };
                  }
             }
 
