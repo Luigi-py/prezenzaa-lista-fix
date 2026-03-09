@@ -5,8 +5,8 @@ test.describe('Student ID Card', () => {
         // Login as student
         await page.goto('http://localhost:3005');
         await page.click('text=Estudante');
-        await page.fill('input[name="email"]', 'leonardo@grupoalves.net');
-        await page.fill('input[name="password"]', '123456');
+        await page.fill('input[name="email"]', 'student@demo.com');
+        await page.fill('input[name="password"]', 'demo123');
         await page.click('button[type="submit"]');
         await page.waitForURL('**/student');
     });

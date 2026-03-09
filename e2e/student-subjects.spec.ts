@@ -4,9 +4,9 @@ test.describe('Student Subjects Details', () => {
     test.beforeEach(async ({ page }) => {
         // Login as student
         await page.goto('http://localhost:3005');
-        await page.click('text=Estudante', { force: true });
-        await page.fill('input[type="email"]', 'leonardo@grupoalves.net');
-        await page.fill('input[type="password"]', '123456');
+        await page.click('text=Estudante');
+        await page.fill('input[name="email"]', 'student@demo.com');
+        await page.fill('input[name="password"]', 'demo123');
         await page.click('button[type="submit"]');
         await page.waitForURL('**/student');
     });

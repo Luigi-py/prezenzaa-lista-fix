@@ -9,8 +9,8 @@ test.describe('Login Functionality', () => {
 
     test('Should login successfully with valid credentials', async ({ page }) => {
         console.log('[TEST] Attempting valid login...');
-        await page.fill('input[name="email"]', 'leonardo@grupoalves.net');
-        await page.fill('input[name="password"]', '123456');
+        await page.fill('input[name="email"]', 'student@demo.com');
+        await page.fill('input[name="password"]', 'demo123');
         
         // Ensure matricula is empty to test auto-claim
         await page.fill('input[name="matricula"]', '');
@@ -24,7 +24,7 @@ test.describe('Login Functionality', () => {
 
     test('Should show error with invalid password', async ({ page }) => {
         console.log('[TEST] Attempting invalid password...');
-        await page.fill('input[name="email"]', 'leonardo@grupoalves.net');
+        await page.fill('input[name="email"]', 'student@demo.com');
         await page.fill('input[name="password"]', 'wrongpass');
         
         // Handle alert

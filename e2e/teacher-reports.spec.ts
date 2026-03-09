@@ -31,10 +31,10 @@ test.describe('Teacher Reports & Grades', () => {
     });
 
     test.beforeEach(async ({ page }) => {
+        // 1. Login as Teacher
         await page.goto('http://localhost:3005');
-        await page.click('text=Professor');
-        await page.fill('input[type="email"]', teacherEmail);
-        await page.fill('input[type="password"]', password);
+        await page.fill('input[type="email"]', 'teacher@demo.com');
+        await page.fill('input[type="password"]', 'demo123');
         await page.click('button[type="submit"]');
         await page.waitForURL('**/teacher');
         

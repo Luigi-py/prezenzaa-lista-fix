@@ -9,7 +9,7 @@ test.describe('Student API v1', () => {
         // we can simulate login via browser flow or just mock the cookie if we knew the secret.
         // But better: use the browser to login and get state.
         // Or simpler: The 'login' action sets cookies. We can't call actions from here directly.
-        // We will assume the seed/test user exists: leonardo@grupoalves.net / 123456
+        // We will assume the seed/test user exists: student@demo.com / demo123
         
         // Actually, we can use the browser context to login once and save storage state,
         // but for API testing, we need the cookies in the APIRequestContext.
@@ -36,8 +36,8 @@ test.describe('Student API v1', () => {
         // Login
         await page.goto('http://localhost:3005');
         await page.click('text=Estudante', { force: true });
-        await page.fill('input[type="email"]', 'leonardo@grupoalves.net');
-        await page.fill('input[type="password"]', '123456');
+        await page.fill('input[type="email"]', 'student@demo.com');
+        await page.fill('input[type="password"]', 'demo123');
         await page.click('button[type="submit"]');
         
         // Wait for redirect

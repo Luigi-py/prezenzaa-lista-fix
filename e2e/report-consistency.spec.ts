@@ -20,13 +20,13 @@ test.describe('Teacher Report Consistency', () => {
         // 1. Teacher Setup
         await teacherPage.goto('http://localhost:3005');
         try {
-            await teacherPage.fill('input[type="email"]', 'prof@prezenzaa.com', { timeout: 10000 });
+            await teacherPage.fill('input[type="email"]', 'teacher@demo.com', { timeout: 10000 });
         } catch (e) {
             console.log("Retrying navigation...");
             await teacherPage.goto('http://localhost:3005');
-            await teacherPage.fill('input[type="email"]', 'prof@prezenzaa.com');
+            await teacherPage.fill('input[type="email"]', 'teacher@demo.com');
         }
-        await teacherPage.fill('input[type="password"]', 'teste123');
+        await teacherPage.fill('input[type="password"]', 'demo123');
         await teacherPage.click('button[type="submit"]');
         await teacherPage.waitForURL('**/teacher');
 

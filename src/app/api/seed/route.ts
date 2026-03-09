@@ -5,20 +5,20 @@ export async function GET() {
   try {
     const users = [
       {
-        email: "prof@prezenzaa.com",
-        password: "teste123",
+        email: process.env.SEED_TEACHER_EMAIL || "teacher@demo.com",
+        password: process.env.SEED_TEACHER_PASSWORD || "demo123",
         role: "TEACHER",
-        displayName: "Prof. Leonardo",
+        displayName: "Prof. Demo",
         matricula: "PROF001",
         bio: "Professor de Engenharia de Software",
         linkedinUrl: "https://linkedin.com/in/profleonardo",
         gamification: { xp: 1000, streak: 5, badges: ["Early Adopter"] },
       },
       {
-        email: "aluno@prezenzaa.com",
-        password: "teste123",
+        email: process.env.SEED_STUDENT_EMAIL || "student@demo.com",
+        password: process.env.SEED_STUDENT_PASSWORD || "demo123",
         role: "STUDENT",
-        displayName: "João Silva",
+        displayName: "Aluno Demo",
         matricula: "2026001",
         bio: "Estudante de Ciência da Computação",
         linkedinUrl: "https://linkedin.com/in/joaosilva",

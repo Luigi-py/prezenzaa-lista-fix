@@ -19,8 +19,8 @@ test.describe('WhatsApp Notification Flow', () => {
 
         // 1. Teacher Setup
         await teacherPage.goto('http://localhost:3005');
-        await teacherPage.fill('input[type="email"]', 'prof@prezenzaa.com');
-        await teacherPage.fill('input[type="password"]', 'teste123');
+        await teacherPage.fill('input[type="email"]', 'teacher@demo.com');
+        await teacherPage.fill('input[type="password"]', 'demo123');
         await teacherPage.click('button[type="submit"]');
         await teacherPage.waitForURL('**/teacher');
 
@@ -89,8 +89,8 @@ test.describe('WhatsApp Notification Flow', () => {
         sessionCode = await teacherPage.locator('span.font-mono').innerText();
 
         // Login as Seed Student
-        await studentPage.fill('input[type="email"]', 'aluno@prezenzaa.com');
-        await studentPage.fill('input[type="password"]', 'teste123');
+        await studentPage.fill('input[type="email"]', 'student@demo.com');
+        await studentPage.fill('input[type="password"]', 'demo123');
         await studentPage.click('button[type="submit"]');
         await studentPage.waitForURL('**/student');
 

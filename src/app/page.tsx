@@ -110,7 +110,7 @@ export default function LoginPage() {
               <form onSubmit={handleLogin} className="space-y-4">
                 {role === "student" ? (
                   <>
-                    <Input name="email" label="E-mail" type="email" placeholder="aluno@exemplo.com" required autoFocus />
+                    <Input name="email" label="E-mail" type="email" placeholder="student@demo.com" required autoFocus />
                     <Input name="matricula" label="Matrícula (Opcional se já cadastrado)" placeholder="Obrigatório no 1º acesso" />
                     <Input name="password" label="Senha" type="password" placeholder="••••••••" required />
                     <div className="text-center text-sm text-gray-500 my-2">- OU -</div>
@@ -126,7 +126,7 @@ export default function LoginPage() {
                   </>
                 ) : (
                   <>
-                    <Input name="email" label="E-mail Institucional" type="email" placeholder="prof@prezenzaa.com" required autoFocus />
+                    <Input name="email" label="E-mail Institucional" type="email" placeholder="teacher@demo.com" required autoFocus />
                     <Input name="password" label="Senha" type="password" placeholder="••••••••" required />
                   </>
                 )}

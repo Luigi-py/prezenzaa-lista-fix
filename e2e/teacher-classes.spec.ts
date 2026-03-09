@@ -3,8 +3,8 @@ import { test, expect } from '@playwright/test';
 test.describe('Teacher Classes Management', () => {
     test.setTimeout(120000);
     
-    const teacherEmail = 'teacher@grupoalves.net';
-    const password = '123456';
+    const teacherEmail = 'teacher@demo.com';
+    const password = 'demo123';
     const className = `Class Test ${Date.now()}`;
     const updatedClassName = `Updated Class ${Date.now()}`;
 

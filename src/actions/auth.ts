@@ -236,7 +236,11 @@ export async function login(role: "student" | "teacher", identifier: string, cod
                 // Verify password (mock check for demo)
                 // In production, this should be handled by Client SDK or verifyPassword helper
                 // For this demo, we check against a hardcoded value for the test user
-                if (email === "leonardo@grupoalves.net" && password !== "123456") {
+                // REPLACED WITH ENV VAR FOR SECURITY
+                const demoStudentEmail = process.env.DEMO_STUDENT_EMAIL || "student@demo.com";
+                const demoStudentPass = process.env.DEMO_STUDENT_PASS || "demo123";
+
+                if (email === demoStudentEmail && password !== demoStudentPass) {
                      return { success: false, message: "Senha incorreta." };
                 }
                 
@@ -267,7 +271,10 @@ export async function login(role: "student" | "teacher", identifier: string, cod
             // SECURITY NOTE: We cannot verify the password on the server side with Admin SDK.
             // To make this work securely without Client SDK refactor, we will check against the specific created user password manually (NOT RECOMMENDED FOR PROD).
             
-            if (identifier === "leoaalvs@gmail.com" && codeOrPassword === "Leonard7") {
+            const demoTeacherEmail = process.env.DEMO_TEACHER_EMAIL || "teacher@demo.com";
+            const demoTeacherPass = process.env.DEMO_TEACHER_PASS || "demo123";
+
+            if (identifier === demoTeacherEmail && codeOrPassword === demoTeacherPass) {
                 uid = userRecord.uid;
             } else {
                  // Fallback for other users (simulate failure since we can't verify generic passwords here)

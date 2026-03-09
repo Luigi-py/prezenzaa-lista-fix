@@ -50,8 +50,8 @@ test.describe('Material View and Download Control', () => {
         
         await studentPage.goto('http://localhost:3005');
         await studentPage.click('text=Estudante');
-        await studentPage.fill('input[type="email"]', studentEmail);
-        await studentPage.fill('input[type="password"]', password);
+        await studentPage.fill('input[type="email"]', 'student@demo.com');
+        await studentPage.fill('input[type="password"]', 'demo123');
         await studentPage.click('button[type="submit"]');
         await studentPage.waitForURL('**/student');
         

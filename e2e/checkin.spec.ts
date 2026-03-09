@@ -1,13 +1,16 @@
 import { test, expect } from '@playwright/test';
 
 test.describe('Check-in Flow', () => {
-    test('should handle check-in without crashing', async ({ page }) => {
-        // Login
+    test.beforeEach(async ({ page }) => {
+        // Login as student
         await page.goto('http://localhost:3005');
         await page.click('text=Estudante');
-        await page.fill('input[type="email"]', 'leonardo@grupoalves.net');
-        await page.fill('input[type="password"]', '123456');
+        await page.fill('input[name="email"]', 'student@demo.com');
+        await page.fill('input[name="password"]', 'demo123');
         await page.click('button[type="submit"]');
+    });
+
+    test('should handle check-in without crashing', async ({ page }) => {
         
         await page.waitForURL('**/student');
 

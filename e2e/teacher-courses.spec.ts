@@ -9,11 +9,10 @@ test.describe('Teacher Courses Management', () => {
     // For now, I will assume the teacher login works similar to student.
     
     test('should allow teacher to create a new course', async ({ page }) => {
-        // Teacher Login
+        // 1. Login as Teacher
         await page.goto('http://localhost:3005');
-        await page.click('text=Professor');
-        await page.fill('input[type="email"]', 'teacher@grupoalves.net'); // Mock email
-        await page.fill('input[type="password"]', '123456');
+        await page.fill('input[type="email"]', 'teacher@demo.com');
+        await page.fill('input[type="password"]', 'demo123');
         await page.click('button[type="submit"]');
         
         // Wait for dashboard

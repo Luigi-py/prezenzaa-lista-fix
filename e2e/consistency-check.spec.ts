@@ -18,9 +18,9 @@ test.describe('Report Consistency Check', () => {
         const studentPage = await studentContext.newPage();
 
         // --- TEACHER SETUP ---
-        await teacherPage.goto('http://localhost:3002');
-        await teacherPage.fill('input[type="email"]', 'prof@prezenzaa.com');
-        await teacherPage.fill('input[type="password"]', 'teste123');
+        await teacherPage.goto('/');
+        await teacherPage.fill('input[type="email"]', 'teacher@demo.com');
+        await teacherPage.fill('input[type="password"]', 'demo123');
         await teacherPage.click('button[type="submit"]');
         await teacherPage.waitForURL('**/teacher');
 

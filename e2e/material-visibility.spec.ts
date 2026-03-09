@@ -37,14 +37,14 @@ test.describe('Material Visibility', () => {
         await expect(teacherPage.locator(`text=${materialTitle}`)).toBeVisible();
         await expect(teacherPage.locator(`text=${materialTitle} (Oculto)`)).toBeVisible();
 
-        // 2. Student Context
+        // 2. Student Login
         const studentContext = await browser.newContext();
         const studentPage = await studentContext.newPage();
         
         await studentPage.goto('http://localhost:3005');
         await studentPage.click('text=Estudante');
-        await studentPage.fill('input[type="email"]', studentEmail);
-        await studentPage.fill('input[type="password"]', studentPassword);
+        await studentPage.fill('input[name="email"]', 'student@demo.com');
+        await studentPage.fill('input[name="password"]', 'demo123');
         await studentPage.click('button[type="submit"]');
         await studentPage.waitForURL('**/student');
         

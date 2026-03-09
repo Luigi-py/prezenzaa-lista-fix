@@ -71,8 +71,8 @@ test.describe('Student Attendance System', () => {
         // Login as Student
         await page.goto('http://localhost:3005');
         await page.click('text=Estudante');
-        await page.fill('input[type="email"]', studentEmail);
-        await page.fill('input[type="password"]', password);
+        await page.fill('input[name="email"]', 'student@demo.com');
+        await page.fill('input[name="password"]', 'demo123');
         await page.click('button[type="submit"]');
         await page.waitForURL('**/student');
         
