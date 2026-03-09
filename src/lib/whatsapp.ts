@@ -1,8 +1,8 @@
 import "server-only";
 
-const BASE_URL = "https://evolution.profleonardoalves.com";
-const TOKEN = "88D3428DF94B-47D0-9858-DF970277F676";
-const INSTANCE_ID = "TESTE"; // Assuming a default, can be changed or passed
+const BASE_URL = process.env.EVOLUTION_API_URL || "https://evolution.profleonardoalves.com";
+const TOKEN = process.env.EVOLUTION_API_TOKEN || "88D3428DF94B-47D0-9858-DF970277F676";
+const INSTANCE_ID = process.env.EVOLUTION_INSTANCE_ID || "TESTE";
 
 export async function sendWhatsAppMessage(to: string, message: string, instanceId: string = INSTANCE_ID) {
     try {

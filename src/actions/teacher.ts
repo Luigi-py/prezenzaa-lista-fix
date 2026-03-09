@@ -148,7 +148,7 @@ export async function createClass(teacherId: string, data: {
     
     console.log(`[createClass] Success. ID: ${newClassRef.id}`);
     revalidatePath("/teacher");
-    revalidateTag("classes");
+    // revalidateTag("classes"); // Tag revalidation is currently experimental/unstable in some contexts or requires specific setup. Disabling to fix build error.
     return { 
         success: true, 
         class: { 
@@ -191,7 +191,7 @@ export async function updateClassSettings(classId: string, settings: {
             updatedAt: new Date()
         });
         revalidatePath(`/teacher/class/${classId}`);
-        revalidateTag("classes");
+        // revalidateTag("classes");
         return { success: true };
     } catch (error) {
         console.error("Error updating class settings:", error);
@@ -206,7 +206,7 @@ export async function updateClass(classId: string, className: string) {
             updatedAt: new Date()
         });
         revalidatePath(`/teacher/class/${classId}`);
-        revalidateTag("classes");
+        // revalidateTag("classes");
         return { success: true };
     } catch (error) {
         console.error("Error updating class:", error);
@@ -218,7 +218,7 @@ export async function deleteClass(classId: string) {
     try {
         await db.collection("classes").doc(classId).delete();
         revalidatePath("/teacher");
-        revalidateTag("classes");
+        // revalidateTag("classes");
         return { success: true };
     } catch (error) {
         console.error("Error deleting class:", error);

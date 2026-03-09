@@ -99,12 +99,12 @@ export async function sendAuditEmail(to: string, subject: string, body: string, 
     try {
         // Configure Transporter with provided credentials
         const transporter = nodemailer.createTransport({
-            host: "smtpi.prezenzaa.com.br",
-            port: 587,
+            host: process.env.SMTP_HOST || "smtpi.prezenzaa.com.br",
+            port: Number(process.env.SMTP_PORT) || 587,
             secure: false, // true for 465, false for other ports
             auth: {
-                user: "contato@prezenzaa.com.br",
-                pass: "Isabelly@2016"
+                user: process.env.SMTP_USER || "contato@prezenzaa.com.br",
+                pass: process.env.SMTP_PASS || "Isabelly@2016"
             },
             tls: {
                 rejectUnauthorized: false // Helps with self-signed certs if any

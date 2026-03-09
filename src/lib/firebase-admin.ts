@@ -8,6 +8,19 @@ export function createFirebaseAdminApp() {
     return admin.app();
   }
 
+  // Check for environment variables first (Preferred for Vercel)
+  if (process.env.FIREBASE_PROJECT_ID && process.env.FIREBASE_CLIENT_EMAIL && process.env.FIREBASE_PRIVATE_KEY) {
+    return admin.initializeApp({
+      credential: admin.credential.cert({
+        projectId: process.env.FIREBASE_PROJECT_ID,
+        clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
+        // Handle Vercel's newline escaping in env vars
+        privateKey: process.env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, '\n'),
+      }),
+      databaseURL: `https://${process.env.FIREBASE_PROJECT_ID}-default-rtdb.firebaseio.com`,
+    });
+  }
+
   const serviceAccountPath = join(process.cwd(), "prezenzaa-vlista-firebase-adminsdk-fbsvc-598ec046d2.json");
   
   if (!existsSync(serviceAccountPath)) {
