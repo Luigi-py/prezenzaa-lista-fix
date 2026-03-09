@@ -41,6 +41,27 @@ export async function registerStudent(name: string, matricula: string, email: st
     }
 }
 
+async function verifyPasswordWithFirebase(email: string, password: string) {
+    const apiKey = process.env.FIREBASE_API_KEY;
+    if (!apiKey) {
+        console.warn("FIREBASE_API_KEY not set. Real authentication disabled.");
+        throw new Error("Configuration Error");
+    }
+    
+    const url = `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${apiKey}`;
+    const response = await fetch(url, {
+        method: 'POST',
+        body: JSON.stringify({ email, password, returnSecureToken: true }),
+        headers: { 'Content-Type': 'application/json' }
+    });
+    
+    const data = await response.json();
+    if (!response.ok) {
+        throw new Error(data.error?.message || "Auth failed");
+    }
+    return data.localId;
+}
+
 export async function login(role: "student" | "teacher", identifier: string, codeOrPassword?: string, matricula?: string) {
   console.log(`[LOGIN ATTEMPT] Role: ${role}, Identifier: ${identifier}`);
   try {
@@ -240,7 +261,26 @@ export async function login(role: "student" | "teacher", identifier: string, cod
                 const demoStudentEmail = process.env.DEMO_STUDENT_EMAIL || "student@demo.com";
                 const demoStudentPass = process.env.DEMO_STUDENT_PASS || "demo123";
 
-                if (email === demoStudentEmail && password !== demoStudentPass) {
+                let isPasswordValid = false;
+
+                // 1. Check Demo Creds
+                if (email === demoStudentEmail && password === demoStudentPass) {
+                    isPasswordValid = true;
+                }
+
+                // 2. Check Real Creds (if not demo and password provided)
+                if (!isPasswordValid && password) {
+                    try {
+                        const verifiedUid = await verifyPasswordWithFirebase(email, password);
+                        if (verifiedUid === uid) {
+                             isPasswordValid = true;
+                        }
+                    } catch (e: any) {
+                        console.log("Firebase Password Verify failed:", e.message);
+                    }
+                }
+
+                if (!isPasswordValid) {
                      return { success: false, message: "Senha incorreta." };
                 }
                 
@@ -277,8 +317,17 @@ export async function login(role: "student" | "teacher", identifier: string, cod
             if (identifier === demoTeacherEmail && codeOrPassword === demoTeacherPass) {
                 uid = userRecord.uid;
             } else {
-                 // Fallback for other users (simulate failure since we can't verify generic passwords here)
-                 return { success: false, message: "Credenciais inválidas. (Server-side Auth Limitation)" };
+                 // Try Real Auth
+                 try {
+                     // Ensure codeOrPassword is provided
+                     if (!codeOrPassword) throw new Error("Senha obrigatória");
+                     
+                     const verifiedUid = await verifyPasswordWithFirebase(identifier, codeOrPassword);
+                     uid = verifiedUid;
+                 } catch (e) {
+                     // Fallback for other users (simulate failure since we can't verify generic passwords here)
+                     return { success: false, message: "Email ou senha incorretos." };
+                 }
             }
 
         } catch (error) {
