@@ -343,18 +343,26 @@ export default function ClassDetailsPage() {
           header: true,
           complete: async (results) => {
               // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              const parsedStudents = results.data.map((row: any) => ({
-                  matricula: row.matricula || row.Matricula || row.ID,
-                  name: row.name || row.Nome || row.nome,
-                  email: row.email || row.Email
-              })).filter((s: Student) => s.matricula && s.email);
+              const parsedStudents = results.data.map((row: any) => {
+                  // Normalize keys to lowercase for flexible matching
+                  const normalizedRow = Object.keys(row).reduce((acc, key) => {
+                      acc[key.toLowerCase()] = row[key];
+                      return acc;
+                  }, {} as any);
+
+                  return {
+                      matricula: normalizedRow.matricula || normalizedRow.id,
+                      name: normalizedRow.name || normalizedRow.nome,
+                      email: normalizedRow.email
+                  };
+              }).filter((s: Student) => s.matricula && s.name); // Email is optional in backend logic now
 
               if (parsedStudents.length > 0) {
                   const res = await importStudentsFromCSV(classId, parsedStudents);
                   addToast(`Importação concluída: ${res.results.length} processados.`, "success");
                   loadData();
               } else {
-                  addToast("Nenhum estudante válido encontrado.", "warning");
+                  addToast("Nenhum estudante válido encontrado no CSV. Verifique as colunas (matricula, name/nome).", "warning");
               }
               setImporting(false);
           }

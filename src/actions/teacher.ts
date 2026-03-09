@@ -547,6 +547,16 @@ export async function importStudentsFromCSV(classId: string, students: { matricu
           const classStudentsMap = new Map(classStudents.map((s: any) => [s.matricula, s]));
 
           for (const student of students) {
+            // Normalize Keys (case-insensitive check)
+            // If the CSV parser already lowercased them, we are good.
+            // If 'importStudentsFromCSV' is called with raw objects, ensure keys match.
+            // The input 'students' array expects { matricula, name, email? }.
+            // Let's add a safety check.
+            if (!student.matricula || !student.name) {
+                results.push(`Skipped invalid row: ${JSON.stringify(student)}`);
+                continue;
+            }
+
             try {
               let uid = null;
               
