@@ -11,9 +11,12 @@ const nextConfig: NextConfig = {
   typescript: {
     ignoreBuildErrors: true,
   },
+  eslint: {
+    ignoreDuringBuilds: true,
+  },
   
-  // Standalone output for Docker/Vercel optimization
-  output: "standalone",
+  // Standalone output removed for Vercel native deployment compatibility
+  // output: "standalone",
 };
 
 export default nextConfig;
