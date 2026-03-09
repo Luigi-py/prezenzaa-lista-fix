@@ -250,7 +250,8 @@ export async function login(role: "student" | "teacher", identifier: string, cod
                     }
                 } else {
                     const userData = userDoc.data();
-                    if (userData?.role !== "STUDENT") {
+                    const userRole = userData?.role?.toUpperCase(); // Normalize role
+                    if (userRole !== "STUDENT") {
                          return { success: false, message: "Este email não pertence a um aluno." };
                     }
                 }
