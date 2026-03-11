@@ -17,7 +17,7 @@ Para usar estas ferramentas no seu cliente MCP (ex: `claude_desktop_config.json`
       "args": ["path/to/server/mcp.js"],
       "env": {
         "MCP_BASE_URL": "https://evo.profleonardoalves.com",
-        "MCP_TOKEN": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJkODk0YTFlOS05MDEwLTQxODMtYTlkYy1mM2ExMjVjZjg4ZDciLCJyb2xlIjoiYWRtaW4iLCJlbWFpbCI6Imxlb2FhbHZzQGdtYWlsLmNvbSIsImlhdCI6MTc3Mjk4NDIxMCwiZXhwIjoxNzczMDI3NDEwfQ.lJ8sqlar52s74-bgsZKjxXxOL-_FZc97UowhzvrQdnw"
+        "MCP_TOKEN": "***"
       }
     }
   }
