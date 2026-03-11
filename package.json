@@ -1,6 +1,6 @@
 {
   "name": "prezenzaa-app",
-  "version": "1.0.1-2026.3",
+  "version": "1.1.0-2026.3",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -17,6 +17,7 @@
     "date-fns": "^4.1.0",
     "exceljs": "^4.4.0",
     "file-saver": "^2.0.5",
+    "firebase": "^12.10.0",
     "firebase-admin": "^13.7.0",
     "framer-motion": "^12.35.1",
     "html2canvas": "^1.4.1",

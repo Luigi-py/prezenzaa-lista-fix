@@ -31,36 +31,39 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 
         const students = classData?.students || [];
         
-        // --- HYDRATION FIX: Fetch latest student data from users collection ---
-        // Just like in the class list, we need to ensure names are up-to-date.
-        // We use getAll() for efficiency if UIDs are available.
-        
-        const uidsToFetch = students
+        // --- ROBUST HYDRATION FIX ---
+        // Fetch fresh user data using Matricula (primary key for linking)
+        // This ensures we have the correct UID even if the class list is stale.
+        const matriculas = students
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            .filter((s: any) => s.uid)
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            .map((s: any) => db.collection("users").doc(s.uid));
-            
-        if (uidsToFetch.length > 0) {
-            const userDocs = await db.getAll(...uidsToFetch);
+            .map((s: any) => s.matricula)
+            .filter(Boolean);
+
+        if (matriculas.length > 0) {
             const userMap = new Map();
-            userDocs.forEach(doc => {
-                if (doc.exists) {
-                    userMap.set(doc.id, doc.data());
-                }
-            });
             
+            // Batch fetch by matricula (chunks of 10)
+            const BATCH_SIZE = 10;
+            for (let i = 0; i < matriculas.length; i += BATCH_SIZE) {
+                const batch = matriculas.slice(i, i + BATCH_SIZE);
+                const query = await db.collection("users").where("matricula", "in", batch).get();
+                query.docs.forEach(doc => {
+                    userMap.set(doc.data().matricula, { ...doc.data(), uid: doc.id });
+                });
+            }
+
             // Hydrate student objects in place
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             students.forEach((s: any) => {
-                if (s.uid && userMap.has(s.uid)) {
-                    const freshData = userMap.get(s.uid);
-                    if (freshData.name) s.name = freshData.name;
-                    // We can also sync email if needed, but name is the visible part in reports
+                if (s.matricula && userMap.has(s.matricula)) {
+                    const freshData = userMap.get(s.matricula);
+                    s.uid = freshData.uid; // CRITICAL: Update UID for attendance matching
+                    s.name = freshData.name || s.name;
+                    s.email = freshData.email || s.email;
                 }
             });
         }
-        // --- END HYDRATION FIX ---
+        // --- END ROBUST HYDRATION FIX ---
 
         const totalClassesConfigured = classData?.totalClasses || 0;
 

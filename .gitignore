@@ -44,3 +44,5 @@ prezenzaa-vlista-firebase-adminsdk-fbsvc-598ec046d2.json
 test-results/
 playwright-report/
 backups/
+
+.vercel

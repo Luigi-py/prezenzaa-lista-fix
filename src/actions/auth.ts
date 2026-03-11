@@ -42,7 +42,8 @@ export async function registerStudent(name: string, matricula: string, email: st
 }
 
 async function verifyPasswordWithFirebase(email: string, password: string) {
-    const apiKey = process.env.FIREBASE_API_KEY;
+    // Prefer env var, fallback to process.env.NEXT_PUBLIC_FIREBASE_API_KEY
+    const apiKey = process.env.FIREBASE_API_KEY || process.env.NEXT_PUBLIC_FIREBASE_API_KEY;
 
     // --- DEV MODE BYPASS ---
     // If API Key is missing and we are in development, bypass password check
@@ -424,6 +425,112 @@ export async function logout() {
   (await cookies()).delete("session_userid");
   (await cookies()).delete("session_role");
   redirect("/");
+}
+
+/**
+ * Handles Google Login (Social Auth).
+ * Verifies the ID token sent from the client and establishes a session.
+ * 
+ * @param {string} idToken - The Firebase Auth ID Token.
+ * @returns {Promise<{success: boolean, message?: string}>}
+ */
+export async function loginWithGoogle(idToken: string) {
+    try {
+        console.log("[GOOGLE LOGIN] Verifying ID Token...");
+        const decodedToken = await auth.verifyIdToken(idToken);
+        const uid = decodedToken.uid;
+        const email = decodedToken.email;
+        const name = decodedToken.name || "Aluno Google";
+
+        if (!email) {
+            return { success: false, message: "Email não fornecido pelo Google." };
+        }
+
+        console.log(`[GOOGLE LOGIN] Token verified. UID: ${uid}, Email: ${email}`);
+
+        // Check if user exists in Firestore
+        const userDoc = await db.collection("users").doc(uid).get();
+        let role = "STUDENT"; // Default role for social login
+
+        if (!userDoc.exists) {
+            // Check if email exists (Pre-registered by teacher)
+            const emailCheck = await db.collection("users").where("email", "==", email).limit(1).get();
+            
+            if (!emailCheck.empty) {
+                // Link existing Firestore user to this Auth UID
+                const existingDoc = emailCheck.docs[0];
+                const existingData = existingDoc.data();
+                
+                console.log(`[GOOGLE LOGIN] Linking existing email user ${existingDoc.id} to Google UID ${uid}`);
+                
+                // Migrate data
+                await db.collection("users").doc(uid).set({
+                    ...existingData,
+                    uid: uid,
+                    avatarUrl: decodedToken.picture || null,
+                    lastAccess: new Date().toISOString()
+                });
+                
+                // If the old ID was different (e.g. auto-generated), we might want to delete it or keep it.
+                // For safety, we keep it but update the active one.
+                role = existingData.role || "STUDENT";
+            } else {
+                // New User -> Create basic Student profile
+                // NOTE: Social login users might not have a matricula yet.
+                // We will create them as PENDING_SETUP or just allow them in but prompt for matricula later?
+                // For this MVP, we create a generated matricula or require update.
+                console.log(`[GOOGLE LOGIN] Creating new user profile for ${uid}`);
+                
+                await db.collection("users").doc(uid).set({
+                    uid,
+                    email,
+                    name,
+                    role: "STUDENT",
+                    avatarUrl: decodedToken.picture || null,
+                    gamification: { xp: 0, streak: 0, badges: [] },
+                    createdAt: new Date(),
+                    lastAccess: new Date().toISOString(),
+                    authProvider: "google"
+                });
+            }
+        } else {
+            // User exists
+            const userData = userDoc.data();
+            role = userData?.role || "STUDENT";
+            
+            // Update last access
+            await db.collection("users").doc(uid).update({
+                lastAccess: new Date().toISOString(),
+                avatarUrl: decodedToken.picture || userData.avatarUrl // Update avatar if needed
+            });
+        }
+
+        // Set Cookies
+        const isProduction = process.env.NODE_ENV === "production";
+        const cookieStore = await cookies();
+        
+        cookieStore.set("session_userid", uid, {
+            httpOnly: true,
+            secure: isProduction,
+            maxAge: 60 * 60 * 24 * 7,
+            path: "/",
+            sameSite: "lax"
+        });
+        
+        cookieStore.set("session_role", role, {
+            httpOnly: true,
+            secure: isProduction,
+            maxAge: 60 * 60 * 24 * 7,
+            path: "/",
+            sameSite: "lax"
+        });
+
+        return { success: true };
+
+    } catch (error) {
+        console.error("[GOOGLE LOGIN] Error:", error);
+        return { success: false, message: "Falha na autenticação com Google." };
+    }
 }
 
 export async function getSession() {
