@@ -3,8 +3,8 @@
   "version": "1.1.2",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "dev": "node scripts/verify-env.js && next dev",
+    "build": "node scripts/verify-env.js && next build",
     "start": "next start",
     "lint": "eslint"
   },
