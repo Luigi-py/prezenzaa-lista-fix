@@ -27,6 +27,11 @@ export default function AttendancePage() {
     const [summaries, setSummaries] = useState<AttendanceSummary[]>([]);
     const [loading, setLoading] = useState(true);
     const [expandedSubject, setExpandedSubject] = useState<string | null>(null);
+    const [stats, setStats] = useState({
+        overallPercentage: 0,
+        totalAbsences: 0,
+        atRisk: 0
+    });
 
     useEffect(() => {
         fetchAttendance();
@@ -37,7 +42,24 @@ export default function AttendancePage() {
             const res = await fetch("/api/v1/student/attendance");
             if (!res.ok) throw new Error("Falha ao carregar frequência");
             const json = await res.json();
-            setSummaries(json.data);
+            const data = json.data as AttendanceSummary[];
+            setSummaries(data);
+
+            // Calculate Summary Stats
+            if (data.length > 0) {
+                const totalPresences = data.reduce((acc, curr) => acc + (curr.presences || 0), 0);
+                const totalSessions = data.reduce((acc, curr) => acc + (curr.totalClasses || 0), 0);
+                const totalAbsences = data.reduce((acc, curr) => acc + curr.absences, 0);
+                
+                const overall = totalSessions > 0 ? Math.round((totalPresences / totalSessions) * 100) : 100;
+                const riskCount = data.filter(s => s.percentage < 75).length;
+
+                setStats({
+                    overallPercentage: overall,
+                    totalAbsences,
+                    atRisk: riskCount
+                });
+            }
         } catch (error) {
             console.error(error);
         } finally {
@@ -68,7 +90,7 @@ export default function AttendancePage() {
                     <div className="flex justify-between items-start">
                         <div>
                             <p className="text-sm font-medium text-gray-500">Presença Geral</p>
-                            <h3 className="text-3xl font-bold text-gray-900 mt-2">92%</h3>
+                            <h3 className="text-3xl font-bold text-gray-900 mt-2">{stats.overallPercentage}%</h3>
                         </div>
                         <div className="p-3 bg-green-50 rounded-lg text-green-600">
                             <CheckCircle className="w-6 h-6" />
@@ -80,7 +102,7 @@ export default function AttendancePage() {
                     <div className="flex justify-between items-start">
                         <div>
                             <p className="text-sm font-medium text-gray-500">Total de Faltas</p>
-                            <h3 className="text-3xl font-bold text-gray-900 mt-2">12</h3>
+                            <h3 className="text-3xl font-bold text-gray-900 mt-2">{stats.totalAbsences}</h3>
                         </div>
                         <div className="p-3 bg-red-50 rounded-lg text-red-600">
                             <XCircle className="w-6 h-6" />
@@ -92,7 +114,7 @@ export default function AttendancePage() {
                     <div className="flex justify-between items-start">
                         <div>
                             <p className="text-sm font-medium text-gray-500">Em Risco</p>
-                            <h3 className="text-3xl font-bold text-gray-900 mt-2">1</h3>
+                            <h3 className="text-3xl font-bold text-gray-900 mt-2">{stats.atRisk}</h3>
                         </div>
                         <div className="p-3 bg-yellow-50 rounded-lg text-yellow-600">
                             <AlertTriangle className="w-6 h-6" />

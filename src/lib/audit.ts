@@ -3,6 +3,12 @@ import fs from 'fs/promises';
 import path from 'path';
 import nodemailer from 'nodemailer';
 
+/**
+ * Ensures the audit directory exists.
+ * Creates the 'auditoria' folder in the project root if it doesn't exist.
+ * 
+ * @returns {Promise<string>} The absolute path to the audit directory.
+ */
 export async function ensureAuditDir() {
     const dir = path.join(process.cwd(), 'auditoria');
     try {
@@ -13,6 +19,16 @@ export async function ensureAuditDir() {
     return dir;
 }
 
+/**
+ * Generates the content for the attendance audit report (text file).
+ * Formats session details, teacher info, and a list of present students (from the "telão").
+ * 
+ * @param {any} session - The session object containing details like ID, status, timestamps, and presentStudents array.
+ * @param {any} classData - The class object containing name/className.
+ * @param {any} teacherData - The teacher object containing name and email.
+ * @param {any[]} attendanceRecords - Array of raw attendance records (from 'attendance' collection) to list details like timestamp and IP.
+ * @returns {Promise<string>} The formatted text content of the report.
+ */
 export async function generateAttendanceReport(
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     session: any, 
@@ -26,7 +42,7 @@ export async function generateAttendanceReport(
     const lines = [];
     const now = new Date();
     
-    // Header
+    // Header Section
     lines.push("==================================================================");
     lines.push("                RELATÓRIO DE AUDITORIA DE PRESENÇA                ");
     lines.push("==================================================================");
@@ -53,16 +69,10 @@ export async function generateAttendanceReport(
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         attendanceRecords.forEach((record: any) => {
             const timestamp = record.timestamp?.toDate ? record.timestamp.toDate().toLocaleTimeString('pt-BR') : "N/A";
-            // Check if student is in session.presentStudents (consistency check)
+            // Consistency Check: Verify if the attendance record ID is in the session's official list
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             const isOfficiallyPresent = session.presentStudents.includes(record.studentId);
             const status = isOfficiallyPresent ? "CONFIRMADO" : "DIVERGENTE (Não computado)";
-            
-            // We need student details. Attendance record usually has snapshot or we need to fetch user?
-            // Ideally we passed enriched records. Assuming caller enriches or we use basic info.
-            // Let's assume 'record' has studentName/matricula attached or we rely on 'session.presentStudents' array for names if we can't fetch all users efficiently.
-            // But the requirement is "audit", so we should be precise.
-            // The caller should pass enriched records.
             
             lines.push(`${pad(record.studentMatricula || "N/A", 10)} | ${pad(record.studentName || "Desconhecido", 30)} | ${pad(timestamp, 16)} | ${pad(status, 20)} | ${record.ip || "N/A"}`);
         });
@@ -78,10 +88,23 @@ export async function generateAttendanceReport(
     return lines.join('\n');
 }
 
+/**
+ * Helper function to pad strings for tabular alignment.
+ * @param {string} str - The string to pad.
+ * @param {number} len - The target length.
+ * @returns {string} The padded string.
+ */
 function pad(str: string, len: number) {
     return (str || "").substring(0, len).padEnd(len, ' ');
 }
 
+/**
+ * Saves the generated report content to a file in the audit directory.
+ * 
+ * @param {string} filename - The name of the file (e.g., 'report_123.txt').
+ * @param {string} content - The text content of the report.
+ * @returns {Promise<{success: boolean, path?: string, error?: any}>} Result object with path on success or error.
+ */
 export async function saveAuditReport(filename: string, content: string) {
     try {
         const dir = await ensureAuditDir();
@@ -95,9 +118,19 @@ export async function saveAuditReport(filename: string, content: string) {
     }
 }
 
+/**
+ * Sends an email with the audit report attachment.
+ * Uses Nodemailer with SMTP configuration from environment variables.
+ * 
+ * @param {string} to - Recipient email address.
+ * @param {string} subject - Email subject line.
+ * @param {string} body - Email body text.
+ * @param {string} attachmentPath - Absolute path to the file to attach.
+ * @returns {Promise<{success: boolean, messageId?: string, error?: any}>} Result of the email sending operation.
+ */
 export async function sendAuditEmail(to: string, subject: string, body: string, attachmentPath: string) {
     try {
-        // Configure Transporter with provided credentials
+        // Configure Transporter with provided credentials from ENV
         const transporter = nodemailer.createTransport({
             host: process.env.SMTP_HOST || "smtpi.prezenzaa.com.br",
             port: Number(process.env.SMTP_PORT) || 587,

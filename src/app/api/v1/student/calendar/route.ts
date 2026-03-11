@@ -26,7 +26,7 @@ export async function GET(request: Request) {
 
     try {
         const session = await getSession();
-        if (!session || session.role !== "student") {
+        if (!session || session.role?.toUpperCase() !== "STUDENT") {
             return apiError(new Error("Unauthorized"), 401);
         }
 
@@ -106,7 +106,7 @@ export async function POST(request: Request) {
 
     try {
         const session = await getSession();
-        if (!session || session.role !== "student") {
+        if (!session || session.role?.toUpperCase() !== "STUDENT") {
             return apiError(new Error("Unauthorized"), 401);
         }
 

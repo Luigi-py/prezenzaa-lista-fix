@@ -36,7 +36,7 @@ export async function GET(request: Request) {
             .where("date", ">=", start)
             .where("date", "<=", end);
 
-        if (session.role === "teacher") {
+        if (session.role?.toUpperCase() === "TEACHER") {
             query = query.where("teacherId", "==", session.uid);
         } else {
             // Student: Get events for their enrolled classes OR specific target
@@ -85,7 +85,7 @@ export async function POST(request: Request) {
 
     try {
         const session = await getSession();
-        if (!session || session.role !== "teacher") {
+        if (!session || session.role?.toUpperCase() !== "TEACHER") {
             return apiError(new Error("Unauthorized"), 401);
         }
 

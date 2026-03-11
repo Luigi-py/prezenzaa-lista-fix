@@ -1,6 +1,16 @@
 
 const admin = require('firebase-admin');
-const serviceAccount = require('../prezenzaa-vlista-firebase-adminsdk-fbsvc-598ec046d2.json');
+
+// Initialize Firebase Admin (Inline to avoid server-only issues)
+let serviceAccount;
+try {
+  serviceAccount = process.env.FIREBASE_SERVICE_ACCOUNT_KEY
+    ? JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_KEY)
+    : require('../prezenzaa-vlista-firebase-adminsdk-fbsvc-598ec046d2.json');
+} catch (e) {
+  console.error("Could not load service account key:", e.message);
+  process.exit(1);
+}
 
 if (!admin.apps.length) {
   admin.initializeApp({

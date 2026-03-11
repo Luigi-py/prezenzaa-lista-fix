@@ -29,6 +29,13 @@ export interface SessionDetails {
 
 import { unstable_cache } from "next/cache";
 
+/**
+ * Fetches all classes for a specific teacher.
+ * Uses unstable_cache for performance optimization with revalidation support.
+ * 
+ * @param {string} teacherId - The UID of the teacher.
+ * @returns {Promise<ClassData[]>} A list of class objects.
+ */
 export const getClasses = unstable_cache(
   async (teacherId: string): Promise<ClassData[]> => {
     try {
@@ -91,6 +98,14 @@ export const getClasses = unstable_cache(
   }
 );
 
+/**
+ * Creates a new class for a teacher.
+ * 
+ * @param {string} teacherId - The UID of the teacher.
+ * @param {object} data - Class details (name, subject, period, etc.).
+ * @param {string} [templateId] - Optional ID of a template class to copy settings from.
+ * @returns {Promise<{success: boolean, class?: object, message?: string}>} Success status and created class data.
+ */
 export async function createClass(teacherId: string, data: {
     name: string;
     subject: string;
@@ -119,12 +134,6 @@ export async function createClass(teacherId: string, data: {
                 schedule: tData?.schedule || "",
                 room: tData?.room || "",
                 syllabus: tData?.syllabus || null,
-                // Overwrite with template values if we were using template logic, 
-                // but here we prioritize form data for specific fields, 
-                // and maybe only pull extra info from template?
-                // The user prompt implies replacing the old simple create with the full form.
-                // So likely 'templateId' is no longer the primary way, or we mix them.
-                // Let's assume the form data takes precedence.
             };
         }
     }
@@ -148,7 +157,6 @@ export async function createClass(teacherId: string, data: {
     
     console.log(`[createClass] Success. ID: ${newClassRef.id}`);
     revalidatePath("/teacher");
-    // revalidateTag("classes"); // Tag revalidation is currently experimental/unstable in some contexts or requires specific setup. Disabling to fix build error.
     return { 
         success: true, 
         class: { 
@@ -171,6 +179,13 @@ export async function createClass(teacherId: string, data: {
   }
 }
 
+/**
+ * Updates settings for an existing class.
+ * 
+ * @param {string} classId - The ID of the class to update.
+ * @param {object} settings - The settings to update (description, schedule, etc.).
+ * @returns {Promise<{success: boolean, message?: string}>} Result of the update operation.
+ */
 export async function updateClassSettings(classId: string, settings: { 
     description?: string; 
     schedule?: string; 
@@ -191,7 +206,6 @@ export async function updateClassSettings(classId: string, settings: {
             updatedAt: new Date()
         });
         revalidatePath(`/teacher/class/${classId}`);
-        // revalidateTag("classes");
         return { success: true };
     } catch (error) {
         console.error("Error updating class settings:", error);
@@ -199,6 +213,13 @@ export async function updateClassSettings(classId: string, settings: {
     }
 }
 
+/**
+ * Updates the name of a class.
+ * 
+ * @param {string} classId - The ID of the class.
+ * @param {string} className - The new name.
+ * @returns {Promise<{success: boolean, message?: string}>}
+ */
 export async function updateClass(classId: string, className: string) {
     try {
         await db.collection("classes").doc(classId).update({
@@ -206,7 +227,6 @@ export async function updateClass(classId: string, className: string) {
             updatedAt: new Date()
         });
         revalidatePath(`/teacher/class/${classId}`);
-        // revalidateTag("classes");
         return { success: true };
     } catch (error) {
         console.error("Error updating class:", error);
@@ -214,11 +234,16 @@ export async function updateClass(classId: string, className: string) {
     }
 }
 
+/**
+ * Deletes a class permanently.
+ * 
+ * @param {string} classId - The ID of the class to delete.
+ * @returns {Promise<{success: boolean, message?: string}>}
+ */
 export async function deleteClass(classId: string) {
     try {
         await db.collection("classes").doc(classId).delete();
         revalidatePath("/teacher");
-        // revalidateTag("classes");
         return { success: true };
     } catch (error) {
         console.error("Error deleting class:", error);
@@ -226,6 +251,14 @@ export async function deleteClass(classId: string) {
     }
 }
 
+/**
+ * Creates a new attendance session.
+ * 
+ * @param {string} classId - The ID of the class.
+ * @param {object} [location] - Optional geolocation {latitude, longitude} required for students.
+ * @param {boolean} [sendWhatsApp] - Whether to send WhatsApp notifications to students.
+ * @returns {Promise<{sessionId: string, pin: string}>} The new session ID and access PIN.
+ */
 export async function createSession(classId: string, location?: { latitude: number; longitude: number }, sendWhatsApp?: boolean) {
   const pin = Math.floor(100000 + Math.random() * 900000).toString();
   try {
@@ -272,8 +305,6 @@ export async function createSession(classId: string, location?: { latitude: numb
                   }).filter(Boolean); // Filter out nulls
 
                   // Execute all sends
-                  // We don't block the return, but we await to ensure completion if serverless function lifetime allows
-                  // Or use Promise.allSettled to not fail the session creation if one message fails
                   Promise.allSettled(messagePromises).then((results) => {
                       const successCount = results.filter(r => r.status === 'fulfilled').length;
                       console.log(`[WhatsApp] Sent ${successCount}/${messagePromises.length} messages for session ${sessionRef.id}`);
@@ -289,6 +320,12 @@ export async function createSession(classId: string, location?: { latitude: numb
   }
 }
 
+/**
+ * Closes an attendance session, calculates final stats, and sends reports.
+ * 
+ * @param {string} sessionId - The ID of the session to close.
+ * @returns {Promise<{success: boolean, message: string, warning?: boolean}>} Result of the operation.
+ */
 export async function closeSession(sessionId: string) {
   try {
       // 1. Get Session Details
@@ -341,8 +378,6 @@ export async function closeSession(sessionId: string) {
           // Double check just in case (redundant but safe)
           const attendanceCheck = await db.collection("attendance").where("sessionId", "==", sessionId).limit(1).get();
           if (!attendanceCheck.empty) {
-               // This should have been caught above, but if presentStudents array was empty in memory but DB had data...
-               // Just to be safe, we skip voiding.
                console.warn("Unexpected state: presentCount 0 but attendance exists. Skipping VOID.");
           } else {
               console.log(`[CloseSession] Session ${sessionId} has 0 attendance. Marking as VOID/CANCELLED.`);
@@ -371,11 +406,11 @@ export async function closeSession(sessionId: string) {
         closedAt: new Date()
       });
 
-      // --- AUDIT SYSTEM ---
-      // Generate Audit Report regardless of anomalies, or only if needed? 
-      // Requirement: "Quando o professor fechar a chamada, o sistema deve... Gerar automaticamente um relatório"
-      // Implies always or at least when attendance exists.
-      
+      // --- AUDIT SYSTEM & EMAIL REPORT ---
+      /**
+       * Generates audit report and sends email to teacher.
+       * Includes a list of absent students with their total accumulated absences.
+       */
       try {
           // 1. Fetch Teacher Data
           const teacherDoc = await db.collection("users").doc(classData.teacherId).get();
@@ -386,16 +421,13 @@ export async function closeSession(sessionId: string) {
           const attendanceRecords = [];
           
           if (!attendanceSnapshot.empty) {
-              // We need student names/matriculas. 
               // Optimization: Use classData.students array to map IDs to names
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
               const studentsMap = new Map((classData.students || []).map((s: any) => [s.uid, s]));
               
               for (const doc of attendanceSnapshot.docs) {
                   const data = doc.data();
                   const studentInfo = studentsMap.get(data.studentId) || { name: "Desconhecido", matricula: "N/A" };
-                  
-                  // If not in map (maybe deleted from class?), try fetching user doc (expensive) or just use ID
-                  // For speed, we stick to class list map.
                   
                   attendanceRecords.push({
                       ...data,
@@ -405,35 +437,88 @@ export async function closeSession(sessionId: string) {
               }
           }
 
-          // 3. Generate Report
-          // Refresh session data to get final status and presentStudents
+          // 3. Generate Text Report (Attachment)
           const finalSession = { 
               ...sessionData, 
               id: sessionId, 
-              status: "CLOSED", // We just closed it
-              presentStudents: presentStudents // Use the one from memory as we didn't change it here (unless safety net triggered)
+              status: "CLOSED",
+              presentStudents: presentStudents 
           };
           
           const reportContent = await generateAttendanceReport(finalSession, classData, teacherData, attendanceRecords);
           
-          // 4. Save File
+          // 4. Calculate Absences for Email Body
+          // Get all CLOSED sessions for this class to calculate historical absences
+          const allSessionsSnapshot = await db.collection("sessions")
+              .where("classId", "==", classId)
+              .where("status", "==", "CLOSED")
+              .get();
+          
+          // Filter out the current session to ensure we don't double count or rely on query consistency
+          // We will explicitly add +1 for the current session for the absent students
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const pastSessions = allSessionsSnapshot.docs
+              .filter(doc => doc.id !== sessionId)
+              .map(d => d.data() as { presentStudents: string[] });
+
+          // Identify absent students in THIS session
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const allStudents = classData.students || [];
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const absentStudents = allStudents.filter((s: any) => !presentStudents.includes(s.uid));
+          
+          // Calculate total absences for each absent student
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const absentStudentsData = absentStudents.map((student: any) => {
+              let totalAbsences = 1; // Starts with 1 (the current absence)
+              
+              pastSessions.forEach(s => {
+                  if (!s.presentStudents.includes(student.uid)) {
+                      totalAbsences++;
+                  }
+              });
+              return {
+                  name: student.name,
+                  matricula: student.matricula,
+                  totalAbsences
+              };
+          });
+
+          // 5. Construct Email Body with Absentee List
           const now = new Date();
+          let emailBody = `Olá, ${teacherData.name}.\n\n`;
+          emailBody += `Segue em anexo o relatório de auditoria da aula de ${classData.name} realizada em ${now.toLocaleDateString('pt-BR')}.\n`;
+          emailBody += `Este relatório contém os dados brutos do telão para conferência.\n\n`;
+          
+          if (absentStudentsData.length > 0) {
+              emailBody += `--- LISTA DE ALUNOS FALTOSOS ---\n`;
+              emailBody += `Total de Faltosos: ${absentStudentsData.length}\n\n`;
+              absentStudentsData.forEach(s => {
+                  emailBody += `• ${s.name} (Matrícula: ${s.matricula})\n`;
+                  emailBody += `  Total de Faltas Acumuladas: ${s.totalAbsences}\n\n`;
+              });
+              emailBody += `--------------------------------\n\n`;
+          } else {
+              emailBody += `Parabéns! Todos os alunos compareceram a esta aula.\n\n`;
+          }
+
+          emailBody += `Atenciosamente,\nEquipe Prezenzaa`;
+
+          // 6. Save File and Send Email
           const filename = `${now.toISOString().replace(/[:.]/g, '-').slice(0, 19)}_presenca_telao.txt`;
           const saveResult = await saveAuditReport(filename, reportContent);
           
-          // 5. Send Email
           if (saveResult.success && teacherData.email) {
               await sendAuditEmail(
                   teacherData.email,
-                  `Relatório de Auditoria de Presença - ${classData.name} - ${now.toLocaleDateString('pt-BR')}`,
-                  `Olá, ${teacherData.name}.\n\nSegue em anexo o relatório de auditoria da aula de ${classData.name} realizada em ${now.toLocaleDateString('pt-BR')}.\n\nEste relatório contém os dados brutos do telão para conferência.\n\nAtenciosamente,\nEquipe Prezenzaa`,
+                  `Relatório de Presença - ${classData.name} - ${now.toLocaleDateString('pt-BR')}`,
+                  emailBody,
                   saveResult.path!
               );
           }
 
       } catch (auditError) {
           console.error("[AUDIT FAILURE] Failed to generate/send audit report:", auditError);
-          // Do not fail the closeSession action, just log.
       }
       // --- END AUDIT SYSTEM ---
 
@@ -451,33 +536,44 @@ export async function closeSession(sessionId: string) {
   }
 }
 
+/**
+ * Manually recalculates session attendance based on existing attendance records.
+ * Useful for fixing inconsistencies.
+ * 
+ * @param {string} sessionId - The session ID.
+ * @returns {Promise<{success: boolean, message: string}>}
+ */
 export async function recalculateSession(sessionId: string) {
     try {
         const sessionRef = db.collection("sessions").doc(sessionId);
         const sessionDoc = await sessionRef.get();
         if (!sessionDoc.exists) throw new Error("Sessão não encontrada.");
 
+        const currentStatus = sessionDoc.data()?.status || "CLOSED";
+
         // Fetch all attendance records
         const attendanceSnapshot = await db.collection("attendance").where("sessionId", "==", sessionId).get();
-        const studentIds = [...new Set(attendanceSnapshot.docs.map(doc => doc.data().studentId))];
+        const studentIds = [...new Set(attendanceSnapshot.docs.map(doc => doc.data().studentId))].filter(Boolean);
         
         if (studentIds.length > 0) {
             await sessionRef.update({
                 presentStudents: studentIds,
-                status: "CLOSED", // Force closed if recovered
+                // Only recover status if it was invalid/cancelled but we found data. 
+                // Preserve OPEN status to avoid closing active classes.
+                status: (currentStatus === "CANCELLED" || currentStatus === "VOID") ? "CLOSED" : currentStatus,
                 updatedAt: new Date(),
                 note: "Recalculada manualmente."
             });
             revalidatePath("/teacher");
-            return { success: true, message: `Sessão recuperada com ${studentIds.length} presenças.` };
+            return { success: true, message: `Sessão atualizada com ${studentIds.length} presenças.` };
         } else {
-             // If truly empty, ensure it's cancelled
+             // If empty, update list to empty. 
+             // Do not auto-cancel OPEN sessions (they might just have started).
              await sessionRef.update({
                  presentStudents: [],
-                 status: "CANCELLED",
                  updatedAt: new Date()
              });
-             return { success: true, message: "Nenhuma presença encontrada. Sessão mantida como cancelada." };
+             return { success: true, message: "Nenhuma presença encontrada. Lista atualizada." };
         }
     } catch (error) {
         console.error("Error recalculating session:", error);
@@ -485,6 +581,47 @@ export async function recalculateSession(sessionId: string) {
     }
 }
 
+/**
+ * Recalculates attendance for all sessions in a class.
+ * 
+ * @param {string} classId - The class ID.
+ * @returns {Promise<{success: boolean, message: string}>}
+ */
+export async function recalculateClassAttendance(classId: string) {
+    try {
+        console.log(`[recalculateClassAttendance] Starting for class ${classId}`);
+        const sessionsSnapshot = await db.collection("sessions").where("classId", "==", classId).get();
+        
+        if (sessionsSnapshot.empty) {
+            return { success: true, message: "Nenhuma sessão encontrada para processar." };
+        }
+
+        let updatedCount = 0;
+        
+        // Process in parallel with concurrency limit if needed, but Promise.all is usually fine for <100 sessions
+        const promises = sessionsSnapshot.docs.map(async (doc) => {
+            const res = await recalculateSession(doc.id);
+            if (res.success) updatedCount++;
+            return res;
+        });
+
+        await Promise.all(promises);
+        
+        revalidatePath(`/teacher/class/${classId}`);
+        return { success: true, message: `Processamento concluído. ${updatedCount} sessões verificadas/atualizadas.` };
+    } catch (error) {
+        console.error("Error recalculating class:", error);
+        return { success: false, message: "Erro ao processar presenças da turma." };
+    }
+}
+
+/**
+ * Fetches detailed information for a specific session.
+ * Includes student details (name, xp, avatar) for present students.
+ * 
+ * @param {string} sessionId - The session ID.
+ * @returns {Promise<SessionDetails | null>} Session details object.
+ */
 export async function getSessionDetails(sessionId: string): Promise<SessionDetails | null> {
   try {
       const sessionDoc = await db.collection("sessions").doc(sessionId).get();
@@ -501,8 +638,6 @@ export async function getSessionDetails(sessionId: string): Promise<SessionDetai
       if (presentStudentIds.length > 0) {
           // Fetch users in parallel for better performance
           const userRefs = presentStudentIds.map(uid => db.collection("users").doc(uid));
-          // Firestore doesn't support fetching multiple docs by ID list directly efficiently in admin SDK without 'in' query which is limited to 10
-          // But getAll() supports it!
           
           if (userRefs.length > 0) {
               const userDocs = await db.getAll(...userRefs);
@@ -532,6 +667,14 @@ export async function getSessionDetails(sessionId: string): Promise<SessionDetai
   }
 }
 
+/**
+ * Imports students to a class from a list.
+ * Creates user accounts if they don't exist (pending claim) or links existing ones.
+ * 
+ * @param {string} classId - The class ID.
+ * @param {Array<{matricula: string, name: string, email?: string}>} students - List of students to import.
+ * @returns {Promise<{success: boolean, results: string[]}>} Results log.
+ */
 export async function importStudentsFromCSV(classId: string, students: { matricula: string; name: string; email?: string }[]) {
   try {
       const classRef = db.collection("classes").doc(classId);
@@ -547,11 +690,6 @@ export async function importStudentsFromCSV(classId: string, students: { matricu
           const classStudentsMap = new Map(classStudents.map((s: any) => [s.matricula, s]));
 
           for (const student of students) {
-            // Normalize Keys (case-insensitive check)
-            // If the CSV parser already lowercased them, we are good.
-            // If 'importStudentsFromCSV' is called with raw objects, ensure keys match.
-            // The input 'students' array expects { matricula, name, email? }.
-            // Let's add a safety check.
             if (!student.matricula || !student.name) {
                 results.push(`Skipped invalid row: ${JSON.stringify(student)}`);
                 continue;
@@ -601,10 +739,8 @@ export async function importStudentsFromCSV(classId: string, students: { matricu
                   
                   if (!existingUserSnapshot.empty) {
                       uid = existingUserSnapshot.docs[0].id;
-                      // Update name if needed? Let's keep existing data for safety.
                   } else {
                       // Create new PENDING user doc
-                      // Use a generated ID since we don't have Auth UID yet
                       const newUserRef = db.collection("users").doc();
                       uid = newUserRef.id;
                       
@@ -649,6 +785,12 @@ export async function importStudentsFromCSV(classId: string, students: { matricu
   }
 }
 
+/**
+ * Gets details of a class by ID.
+ * 
+ * @param {string} classId - The class ID.
+ * @returns {Promise<object | null>} Class data.
+ */
 export async function getClassDetails(classId: string) {
     try {
         const classDoc = await db.collection("classes").doc(classId).get();
@@ -673,6 +815,12 @@ export async function addStudentToClass(classId: string, student: { name: string
     return importStudentsFromCSV(classId, [student]);
 }
 
+/**
+ * Calculates analytics for a class (attendance rate, history, distribution).
+ * 
+ * @param {string} classId - The class ID.
+ * @returns {Promise<object | null>} Analytics object.
+ */
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 export async function getClassAnalytics(classId: string) {
     try {
@@ -951,7 +1099,13 @@ export async function restoreClassFiles(classId: string) {
     }
 }
 
-
+/**
+ * Fetches all students associated with a teacher's classes.
+ * Enriches data with real-time user profile info (lastAccess, etc.).
+ * 
+ * @param {string} teacherId - The teacher's UID.
+ * @returns {Promise<any[]>} List of unique students.
+ */
 export async function getAllTeacherStudents(teacherId: string) {
     try {
         const classesSnapshot = await db.collection("classes")
@@ -992,45 +1146,75 @@ export async function getAllTeacherStudents(teacherId: string) {
 
         // 2. Second pass: Fetch real-time data (lastAccess, name, email, avatar) from users collection
         if (studentMatriculas.size > 0) {
-            // Firestore 'in' query limit is 10. We might need to batch or fetch individually if too many.
-            // Since getAll supports arbitrary refs, let's use it if we have UIDs.
-            // But we only have matriculas reliably here? The 'classes' doc stores {uid, matricula, name}.
-            // Let's use the UIDs stored in the map if available.
-            
-            // Re-iterate map to collect UIDs
-            const userRefs = [];
-            const matriculasWithoutUid = [];
+            const userRefs = []; // Let TS infer or use any[]
+            const matriculasWithUid = new Map<string, string>(); // UID -> Matricula mapping for fallback check
 
             for (const s of studentsMap.values()) {
                 if (s.uid) {
                     userRefs.push(db.collection("users").doc(s.uid));
-                } else {
-                    matriculasWithoutUid.push(s.matricula);
+                    matriculasWithUid.set(s.uid, s.matricula);
                 }
             }
 
+            const updatedMatriculas = new Set<string>();
+
             if (userRefs.length > 0) {
-                const userDocs = await db.getAll(...userRefs);
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                const userDocs = await db.getAll(...(userRefs as any[]));
                 userDocs.forEach(doc => {
                     if (doc.exists) {
                         const userData = doc.data();
-                        const matricula = userData?.matricula;
+                        // We try to match by stored UID first, but if data inconsistency, fallback to matricula inside doc
+                        // Actually, since we fetched BY ID, we know which ID it is.
+                        // We need to find which student(s) had this ID.
+                        const matricula = matriculasWithUid.get(doc.id) || userData?.matricula;
+                        
                         if (matricula && studentsMap.has(matricula)) {
                             const student = studentsMap.get(matricula);
-                            // OVERWRITE with authoritative data from User Profile
-                            student.lastAccess = userData?.lastAccess || null;
-                            student.name = userData?.name || student.name;
-                            student.email = userData?.email || student.email;
-                            student.avatarUrl = userData?.avatarUrl || null;
-                            student.phone = userData?.phone || null;
+                            
+                            // Double check: If the doc found by UID has a DIFFERENT matricula than expected, 
+                            // it might be a collision or old data. Trust the User Doc matricula if it matches the map key.
+                            if (userData.matricula === matricula) {
+                                student.lastAccess = userData?.lastAccess || null;
+                                student.name = userData?.name || student.name;
+                                student.email = userData?.email || student.email;
+                                student.avatarUrl = userData?.avatarUrl || null;
+                                student.phone = userData?.phone || null;
+                                student.uid = doc.id; // Confirm valid UID
+                                updatedMatriculas.add(matricula);
+                            }
                         }
                     }
                 });
             }
             
-            // Handle students without UID (Legacy or Import error)
-            // Ideally we should query by matricula, but 'in' limit applies.
-            // For MVP, we skip or handle individually if needed.
+            // 3. Third pass: Fallback for students not found by UID (e.g. invalid UID, null UID, or UID changed after claim)
+            const pendingMatriculas = Array.from(studentMatriculas).filter(m => !updatedMatriculas.has(m));
+            
+            if (pendingMatriculas.length > 0) {
+                // Fetch in batches of 10 (Firestore limit for 'in' queries)
+                const BATCH_SIZE = 10;
+                for (let i = 0; i < pendingMatriculas.length; i += BATCH_SIZE) {
+                    const batch = pendingMatriculas.slice(i, i + BATCH_SIZE);
+                    const query = await db.collection("users").where("matricula", "in", batch).get();
+                    
+                    query.docs.forEach(doc => {
+                        const userData = doc.data();
+                        const matricula = userData.matricula;
+                        
+                        if (studentsMap.has(matricula)) {
+                            const student = studentsMap.get(matricula);
+                            // Update with fresh data
+                            student.lastAccess = userData?.lastAccess || null;
+                            student.name = userData?.name || student.name;
+                            student.email = userData?.email || student.email;
+                            student.avatarUrl = userData?.avatarUrl || null;
+                            student.phone = userData?.phone || null;
+                            student.uid = doc.id; // Update UID to the correct one
+                        }
+                    });
+                }
+            }
         }
 
         return Array.from(studentsMap.values());
@@ -1055,23 +1239,28 @@ export async function getTeacherReports(teacherId: string) {
             // Get sessions count
             const sessionsSnapshot = await db.collection("sessions")
                 .where("classId", "==", classId)
-                .count()
                 .get();
             
-            const totalSessions = sessionsSnapshot.data().count;
-            const totalStudents = classData.students?.length || 0;
+            const sessions = sessionsSnapshot.docs.map(d => d.data());
+            // Filter only valid sessions (CLOSED) for statistics to avoid skewing with open/cancelled ones
+            const validSessions = sessions.filter((s: any) => s.status === "CLOSED");
+            const totalSessions = validSessions.length;
+            const totalStudents = classData.students?.length || 1;
             
-            // Calculate Average Attendance (simplified for list view)
-            // For detailed report we would query sessions, but here we might want just basic stats
-            // Let's do a quick aggregation if possible, or just return basic info
+            // Calculate Average Attendance
+            let totalPresents = 0;
+            validSessions.forEach((s: any) => {
+                totalPresents += (s.presentStudents?.length || 0);
+            });
+            
+            const averageAttendance = totalSessions > 0 ? Math.round(totalPresents / totalSessions) : 0;
             
             reports.push({
                 classId,
                 className: classData.className,
-                studentsCount: totalStudents,
+                studentsCount: classData.students?.length || 0,
                 totalSessions,
-                // Placeholder for avg attendance to avoid heavy query on list
-                averageAttendance: 0 
+                averageAttendance 
             });
         }
 

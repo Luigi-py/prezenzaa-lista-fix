@@ -23,10 +23,10 @@ export async function GET(request: Request) {
 
         let query = db.collection("announcements").orderBy("createdAt", "desc");
 
-        if (session.role === "teacher") {
+        if (session.role?.toUpperCase() === "TEACHER") {
             // Teacher sees only their own announcements
             query = query.where("teacherId", "==", session.uid);
-        } else if (session.role === "student") {
+        } else if (session.role?.toUpperCase() === "STUDENT") {
             // Student sees announcements for their classes
             // 1. Get student classes
             // Ideally we should have a list of class IDs the student is in.
@@ -75,7 +75,7 @@ export async function POST(request: Request) {
 
     try {
         const session = await getSession();
-        if (!session || session.role !== "teacher") {
+        if (!session || session.role?.toUpperCase() !== "TEACHER") {
             return apiError(new Error("Unauthorized"), 401);
         }
 

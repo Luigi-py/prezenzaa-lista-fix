@@ -13,7 +13,7 @@ export async function GET(request: Request) {
 
     try {
         const session = await getSession();
-        if (!session || session.role !== "student") {
+        if (!session || session.role?.toUpperCase() !== "STUDENT") {
             return apiError(new Error("Unauthorized"), 401);
         }
 
@@ -45,15 +45,13 @@ export async function GET(request: Request) {
 
             summaries.push({
                 subject: (cls as any).className || (cls as any).name,
-                totalClasses: myStat.projectedPercentage < 100 ? (cls as any).totalClasses : myStat.totalSessions, // UX decision: show configured if lagging, else occurred? Or stick to stats.
-                // Let's align with the new StudentStat structure or keep the API contract.
-                // The API expects: totalClasses, absences, presences, percentage, status, history.
-                
-                totalClasses: (cls as any).totalClasses || myStat.totalSessions,
+                // Use totalSessions (Occurred) as the base for the student view to match the percentage
+                totalClasses: myStat.totalSessions, 
                 totalOccurred: myStat.totalSessions,
                 absences: myStat.absent,
                 presences: myStat.present,
-                percentage: myStat.projectedPercentage, // Use projected for status
+                percentage: myStat.percentage, // Now using Real Percentage
+                projectedPercentage: myStat.projectedPercentage,
                 status: myStat.status,
                 history: myStat.history?.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()) || []
             });

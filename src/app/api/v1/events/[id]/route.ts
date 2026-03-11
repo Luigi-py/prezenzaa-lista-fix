@@ -22,7 +22,7 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
     try {
         const { id } = await params;
         const session = await getSession();
-        if (!session || session.role !== "teacher") {
+        if (!session || session.role?.toUpperCase() !== "TEACHER") {
             return apiError(new Error("Unauthorized"), 401);
         }
 
@@ -64,7 +64,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     try {
         const { id } = await params;
         const session = await getSession();
-        if (!session || session.role !== "teacher") {
+        if (!session || session.role?.toUpperCase() !== "TEACHER") {
             return apiError(new Error("Unauthorized"), 401);
         }
 

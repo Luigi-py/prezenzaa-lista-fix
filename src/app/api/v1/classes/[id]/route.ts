@@ -42,7 +42,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         const data = doc.data();
 
         // Allow students to read if enrolled
-        if (session.role === "student") {
+        if (session.role?.toUpperCase() === "STUDENT") {
              // eslint-disable-next-line @typescript-eslint/no-explicit-any
              const isEnrolled = data?.students?.some((s: any) => s.uid === session.uid || s.matricula === (session as any).matricula);
              if (!isEnrolled) {
@@ -62,7 +62,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
             });
         }
 
-        if (session.role === "teacher" && data?.teacherId !== session.uid) {
+        if (session.role?.toUpperCase() === "TEACHER" && data?.teacherId !== session.uid) {
             return apiError(new Error("Permissão negada"), 403);
         }
 
@@ -83,7 +83,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     try {
         const { id } = await params;
         const session = await getSession();
-        if (!session || session.role !== "teacher") {
+        if (!session || session.role?.toUpperCase() !== "TEACHER") {
             return apiError(new Error("Unauthorized"), 401);
         }
 
@@ -164,7 +164,7 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
     try {
         const { id } = await params;
         const session = await getSession();
-        if (!session || session.role !== "teacher") {
+        if (!session || session.role?.toUpperCase() !== "TEACHER") {
             return apiError(new Error("Unauthorized"), 401);
         }
 

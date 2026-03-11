@@ -22,7 +22,7 @@ export async function GET(request: Request) {
         const session = await getSession();
         // console.log("API Session:", session); // DEBUG
         
-        if (!session || session.role !== "student") {
+        if (!session || session.role?.toUpperCase() !== "STUDENT") {
             return apiError(new Error(`Unauthorized. Session: ${JSON.stringify(session)}`), 401);
         }
 

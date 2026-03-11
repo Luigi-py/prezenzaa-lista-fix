@@ -29,7 +29,7 @@ export async function registerStudent(name: string, matricula: string, email: st
             email,
             matricula,
             name,
-            role: "student",
+            role: "STUDENT",
             gamification: { xp: 0, streak: 0, badges: [] },
             createdAt: new Date(),
         });
@@ -43,6 +43,20 @@ export async function registerStudent(name: string, matricula: string, email: st
 
 async function verifyPasswordWithFirebase(email: string, password: string) {
     const apiKey = process.env.FIREBASE_API_KEY;
+
+    // --- DEV MODE BYPASS ---
+    // If API Key is missing and we are in development, bypass password check
+    // This allows local testing without exposing the Web API Key
+    if (!apiKey && process.env.NODE_ENV !== 'production') {
+        console.warn("⚠️ [DEV MODE] FIREBASE_API_KEY missing. Bypassing password check.");
+        try {
+            const userRecord = await auth.getUserByEmail(email);
+            return userRecord.uid;
+        } catch (e) {
+            throw new Error("User not found in Auth (Dev Bypass)");
+        }
+    }
+
     if (!apiKey) {
         console.warn("FIREBASE_API_KEY not set. Real authentication disabled.");
         // Throw specific error to be caught
@@ -114,7 +128,7 @@ export async function login(role: "student" | "teacher", identifier: string, cod
                 try {
                     matriculaCheck = await db.collection("users")
                     .where("matricula", "==", targetMatricula)
-                    .where("role", "==", "student")
+                    .where("role", "==", "STUDENT")
                     .limit(1)
                     .get();
                 } catch (dbError: any) {
@@ -204,7 +218,7 @@ export async function login(role: "student" | "teacher", identifier: string, cod
                         email,
                         matricula: targetMatricula,
                         name: `Aluno ${targetMatricula}`,
-                        role: "student",
+                        role: "STUDENT",
                         gamification: { xp: 0, streak: 0, badges: [] },
                         createdAt: new Date()
                     }, { merge: true });
@@ -245,14 +259,19 @@ export async function login(role: "student" | "teacher", identifier: string, cod
                             email,
                             role: "STUDENT",
                             name: userRecord.displayName || "Aluno",
+                            gamification: { xp: 0, streak: 0, badges: [] },
                             createdAt: new Date()
                         }, { merge: true });
                     }
                 } else {
                     const userData = userDoc.data();
-                    const userRole = userData?.role?.toUpperCase(); // Normalize role
+                    console.log(`[STUDENT LOGIN] Firestore Data for ${uid}:`, JSON.stringify(userData));
+                    
+                    const userRole = userData?.role ? String(userData.role).trim().toUpperCase() : "UNKNOWN";
+                    console.log(`[STUDENT LOGIN] Normalized Role: '${userRole}'`);
+
                     if (userRole !== "STUDENT") {
-                         return { success: false, message: "Este email não pertence a um aluno." };
+                         return { success: false, message: `Este email não pertence a um aluno. (Perfil: ${userRole || 'Indefinido'})` };
                     }
                 }
 
@@ -436,7 +455,7 @@ export async function getSession() {
       
       const data = userDoc.data();
       const rawRole = role || data?.role;
-      const normalizedRole = rawRole ? rawRole.toLowerCase().trim() : null;
+      const normalizedRole = rawRole ? rawRole.toUpperCase().trim() : null;
       
       // Serialize Firestore Timestamps to strings/Dates to avoid "Only plain objects" error in Next.js Client Components
       const safeData = { ...data };

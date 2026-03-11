@@ -24,6 +24,7 @@ import {
   toggleMaterialVisibility,
   updateMaterial,
   recalculateSession,
+  recalculateClassAttendance,
   getAllTeacherStudents,
   restoreClassFiles,
   Material 
@@ -59,6 +60,7 @@ export default function ClassDetailsPage() {
   const [loading, setLoading] = useState(true);
   const [teacherId, setTeacherId] = useState<string | null>(null);
   const [recalculating, setRecalculating] = useState<string | null>(null);
+  const [recalculatingClass, setRecalculatingClass] = useState(false);
 
   useEffect(() => {
       getSession().then(session => {
@@ -252,6 +254,26 @@ export default function ClassDetailsPage() {
           addToast(res.message, "error");
       }
       setRecalculating(null);
+  };
+
+  const handleRecalculateClass = async () => {
+      if (!confirm("Isso irá verificar e recalcular as presenças de TODAS as sessões desta turma. Pode levar alguns segundos. Deseja continuar?")) return;
+      
+      setRecalculatingClass(true);
+      try {
+          const res = await recalculateClassAttendance(classId);
+          if (res.success) {
+              addToast(res.message, "success");
+              loadData(); // Refresh analytics and history
+          } else {
+              addToast(res.message, "error");
+          }
+      } catch (error) {
+          console.error(error);
+          addToast("Erro ao processar.", "error");
+      } finally {
+          setRecalculatingClass(false);
+      }
   };
 
   const loadData = useCallback(async () => {
@@ -542,6 +564,14 @@ export default function ClassDetailsPage() {
                     title="Sincronizar Lista"
                 >
                     <RefreshCcw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+                </button>
+                <button
+                    onClick={handleRecalculateClass}
+                    disabled={recalculatingClass}
+                    className={`p-2 rounded-lg transition-colors ${recalculatingClass ? 'text-blue-400 bg-blue-50' : 'text-gray-500 hover:text-green-600 hover:bg-green-50'}`}
+                    title="Processar e Recalcular Presenças da Turma"
+                >
+                    <RefreshCcw className={`w-4 h-4 ${recalculatingClass ? 'animate-spin' : ''}`} />
                 </button>
                 <Button variant={activeTab === "analytics" ? "primary" : "ghost"} onClick={() => setActiveTab("analytics")}>
                     <BarChart2 className="w-4 h-4 mr-2" /> Relatórios

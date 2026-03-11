@@ -78,7 +78,7 @@ export class AnalyticsService {
             // Occurred % = (Present / Occurred)
             const percentageOccurred = totalSessionsOccurred > 0 
                 ? Math.round((presentCount / totalSessionsOccurred) * 100) 
-                : 100; // 100% if no sessions yet? Or 0? Usually 100 until proven otherwise or 0. Let's say 100 for "Clean record".
+                : 100; // 100% if no sessions yet
 
             // Projected % = (Configured - Real Absences) / Configured
             // If Configured is 0 or less than Occurred, use Occurred as baseline.
@@ -88,10 +88,19 @@ export class AnalyticsService {
                 ? Math.round((projectedPresences / effectiveTotal) * 100)
                 : percentageOccurred;
 
-            // Status Logic
+            // Status Logic - BASED ON REAL ATTENDANCE (Occurred)
+            // If we use projected, students get false sense of security early in semester.
+            // But if we use Occurred, one absence in first class = 0% -> Critical.
+            // Hybrid approach: If totalSessions < 5, be lenient? 
+            // Standard: Use Occurred but maybe show projected as "Potential".
+            // The user complaint implies "calculations are wrong".
+            // Let's use Occurred as the primary "percentage" because that represents "Frequency".
+            
+            const mainPercentage = percentageOccurred;
+
             let status: "ok" | "warning" | "critical" = "ok";
-            if (percentageTotal < 75) status = "critical";
-            else if (percentageTotal < 80) status = "warning";
+            if (mainPercentage < 75) status = "critical";
+            else if (mainPercentage < 80) status = "warning";
 
             return {
                 uid: student.uid,
@@ -100,7 +109,7 @@ export class AnalyticsService {
                 present: presentCount,
                 absent: absences,
                 totalSessions: totalSessionsOccurred,
-                percentage: percentageOccurred,
+                percentage: mainPercentage, // NOW REAL ATTENDANCE
                 projectedPercentage: percentageTotal,
                 status,
                 history // Optional, can be removed for summary views

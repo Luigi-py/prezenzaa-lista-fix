@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { getSession } from "@/actions/auth";
 import { getStudentData } from "@/actions/student";
 import { useToast } from "@/contexts/ToastContext";
+import { ImageCropper } from "@/components/ui/ImageCropper";
 
 export default function IDCardPage() {
   const cardRef = useRef<HTMLDivElement>(null);
@@ -23,12 +24,13 @@ export default function IDCardPage() {
   } | null>(null);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
+  const [tempImage, setTempImage] = useState<string | null>(null);
 
   useEffect(() => {
     const fetchData = async () => {
       try {
         const session = await getSession();
-        if (!session || session.role !== "student") {
+        if (!session || session.role?.toUpperCase() !== "STUDENT") {
           router.push("/");
           return;
         }
@@ -45,12 +47,12 @@ export default function IDCardPage() {
     fetchData();
   }, [router]);
 
-  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
       if (!file) return;
 
-      if (file.size > 2 * 1024 * 1024) { // 2MB Limit
-          addToast("A imagem deve ter no máximo 2MB.", "warning");
+      if (file.size > 5 * 1024 * 1024) { // 5MB Limit (higher for crop source)
+          addToast("A imagem deve ter no máximo 5MB.", "warning");
           return;
       }
 
@@ -59,10 +61,20 @@ export default function IDCardPage() {
           return;
       }
 
+      const reader = new FileReader();
+      reader.onload = () => {
+          setTempImage(reader.result as string);
+      };
+      reader.readAsDataURL(file);
+      e.target.value = ""; // Reset input
+  };
+
+  const handleCropComplete = async (croppedBlob: Blob) => {
+      setTempImage(null);
       setUploading(true);
       
       const formData = new FormData();
-      formData.append("file", file);
+      formData.append("file", croppedBlob, "profile.jpg");
       
       try {
           const res = await fetch("/api/v1/student/upload-avatar", {
@@ -167,7 +179,7 @@ export default function IDCardPage() {
                            type="file" 
                            accept="image/jpeg,image/png,image/webp" 
                            className="hidden" 
-                           onChange={handlePhotoUpload}
+                           onChange={handlePhotoSelect}
                            disabled={uploading}
                        />
                    </label>
@@ -241,6 +253,14 @@ export default function IDCardPage() {
           Compartilhar
         </Button>
       </div>
+
+      {tempImage && (
+        <ImageCropper 
+            imageSrc={tempImage}
+            onCropComplete={handleCropComplete}
+            onCancel={() => setTempImage(null)}
+        />
+      )}
     </div>
   );
 }

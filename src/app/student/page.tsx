@@ -10,6 +10,7 @@ import {
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Card } from "@/components/ui/Card";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { checkIn } from "@/actions/attendance";
 import { getStudentData, getStudentMaterials } from "@/actions/student";
 import { getSession } from "@/actions/auth";
@@ -68,9 +69,9 @@ export default function StudentDashboard() {
             }
 
             // Case-insensitive check and trim
-            const currentRole = (session.role || "").toLowerCase().trim();
+            const currentRole = (session.role || "").toUpperCase().trim();
 
-            if (currentRole !== "student") {
+            if (currentRole !== "STUDENT") {
                  console.warn(`Invalid role: ${session.role} (normalized: ${currentRole}).`);
                  setSessionError(`Conta não autorizada. Papel atual: ${session.role}`);
                  setLoadingSession(false);
@@ -220,13 +221,24 @@ export default function StudentDashboard() {
     <div className="space-y-6">
       {/* Header with Welcome and Notifications */}
       <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
-        <div>
-          <h1 className="text-3xl font-bold text-gray-900">Olá, {userData.name.split(' ')[0]}! 👋</h1>
-          <p className="text-gray-500">{userData.course || "Curso Superior"} • {userData.period || "1º Período"}</p>
+        <div className="flex items-center gap-3">
+          <div className="bg-blue-50 dark:bg-blue-900/30 p-2 rounded-xl">
+            <img 
+                src="https://upload.wikimedia.org/wikipedia/commons/c/c3/Python-logo-notext.svg" 
+                alt="Python" 
+                className="w-10 h-10"
+            />
+          </div>
+          <div>
+            <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Olá, {userData.name.split(' ')[0]}! 👋</h1>
+            <p className="text-gray-500 dark:text-gray-400">{userData.course || "Curso Superior"} • {userData.period || "1º Período"}</p>
+          </div>
         </div>
         
         <div className="flex items-center gap-4">
-            <div className="bg-yellow-100 text-yellow-800 px-4 py-2 rounded-full font-bold flex items-center shadow-sm">
+            <ThemeToggle />
+            
+            <div className="bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400 px-4 py-2 rounded-full font-bold flex items-center shadow-sm">
                 <Award className="w-5 h-5 mr-2" />
                 {userData.xp} XP
             </div>
