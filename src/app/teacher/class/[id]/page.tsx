@@ -64,7 +64,7 @@ export default function ClassDetailsPage() {
 
   useEffect(() => {
       getSession().then(session => {
-          if (session && session.role === 'teacher') {
+          if (session && (session.role === 'teacher' || session.role === 'TEACHER')) {
               setTeacherId(session.uid);
           }
       });

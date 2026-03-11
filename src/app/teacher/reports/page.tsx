@@ -22,7 +22,7 @@ export default function ReportsPage() {
 
     useEffect(() => {
         getSession().then(session => {
-            if (session && session.role === 'teacher') {
+            if (session && (session.role === 'teacher' || session.role === 'TEACHER')) {
                 setTeacherId(session.uid);
             } else {
                 setLoading(false);

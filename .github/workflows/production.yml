@@ -29,6 +29,16 @@ jobs:
       run: npm test -- --testPathPattern=e2e/api.spec.ts
       env:
         CI: true
+
+    - name: Increment Version
+      if: github.ref == 'refs/heads/main'
+      run: |
+        git config --global user.name 'github-actions[bot]'
+        git config --global user.email 'github-actions[bot]@users.noreply.github.com'
+        node scripts/increment-version.js
+        git add package.json
+        git commit -m "chore: bump version [skip ci]"
+        git push
         
     - name: Build Project
       run: npm run build

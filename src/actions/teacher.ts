@@ -46,17 +46,32 @@ export const getClasses = unstable_cache(
           throw new Error("Database connection not initialized");
       }
 
-      const classesSnapshot = await db.collection("classes")
-          .where("teacherId", "==", teacherId)
-          .orderBy("createdAt", "desc")
-          .get();
+      // Try-catch specifically for the query to handle index errors gracefully
+      let classesSnapshot;
+      try {
+          classesSnapshot = await db.collection("classes")
+              .where("teacherId", "==", teacherId)
+              .orderBy("createdAt", "desc")
+              .get();
+      } catch (queryError: any) {
+          if (queryError.code === 9 || queryError.message?.includes("FAILED_PRECONDITION")) {
+              console.warn("[getClasses] Index missing for sort. Falling back to client-side sort.");
+              // Fallback: Query without sort, then sort in memory
+              classesSnapshot = await db.collection("classes")
+                  .where("teacherId", "==", teacherId)
+                  .get();
+              // We will sort manually below if needed, but snapshot order might be undefined
+          } else {
+              throw queryError;
+          }
+      }
 
       if (classesSnapshot.empty) {
           console.log(`[getClasses] No classes found for teacherId: ${teacherId}`);
           return [];
       }
 
-      return classesSnapshot.docs.map((doc) => ({
+      const classes = classesSnapshot.docs.map((doc) => ({
           id: doc.id,
           name: doc.data().name || doc.data().className,
           studentsCount: doc.data().students?.length || 0,
@@ -64,8 +79,19 @@ export const getClasses = unstable_cache(
           schedule: doc.data().schedule || "",
           room: doc.data().room || "",
           totalClasses: doc.data().totalClasses,
-          syllabusUrl: doc.data().syllabusUrl || ""
+          syllabusUrl: doc.data().syllabusUrl || "",
+          createdAt: doc.data().createdAt // Keep for sorting
       }));
+
+      // Ensure sort if fallback was used
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      classes.sort((a: any, b: any) => {
+          const dateA = a.createdAt?.toDate ? a.createdAt.toDate() : new Date(a.createdAt || 0);
+          const dateB = b.createdAt?.toDate ? b.createdAt.toDate() : new Date(b.createdAt || 0);
+          return dateB.getTime() - dateA.getTime();
+      });
+
+      return classes;
     } catch (error: any) {
         console.error("[getClasses] Detailed Error:", {
             message: error.message,
@@ -74,12 +100,6 @@ export const getClasses = unstable_cache(
             stack: error.stack
         });
 
-        // Handle specific Firestore errors
-        if (error.code === 9 || error.message?.includes("FAILED_PRECONDITION")) {
-            console.error("Missing Firestore Index. Please create a composite index for 'classes' collection (teacherId ASC, createdAt DESC).");
-            throw new Error("Erro de configuração do banco de dados (Índice ausente). Consulte o console para o link de criação.");
-        }
-        
         if (error.code === 7 || error.message?.includes("PERMISSION_DENIED")) {
              throw new Error("Permissão negada ao acessar o banco de dados. Verifique as credenciais.");
         }
@@ -91,10 +111,10 @@ export const getClasses = unstable_cache(
         throw new Error(`Erro ao buscar turmas: ${error.message}`);
     }
   },
-  ["get-classes"], // Cache key
+  ["get-classes"], 
   {
-    tags: ["classes"], // Revalidation tags
-    revalidate: 60 * 60, // Revalidate every hour
+    tags: ["classes"], 
+    revalidate: 60 // Reduced revalidate time to 60s for better responsiveness
   }
 );
 

@@ -13,27 +13,41 @@ const firebaseConfig = {
 };
 
 let app: FirebaseApp | undefined;
-let auth: Auth;
-let googleProvider: GoogleAuthProvider;
+let auth: Auth | undefined; // Changed to undefined to allow check
+let googleProvider: GoogleAuthProvider | undefined;
 
 try {
-    // Initialize Firebase only once
-    // Check if config is valid (at least apiKey and projectId)
-    if (!firebaseConfig.apiKey || !firebaseConfig.projectId) {
-        if (typeof window !== 'undefined') {
-            console.warn("Firebase Config missing. Auth will fail.");
-        }
-        throw new Error("Missing Firebase Config");
+    // Check for critical config
+    if (!firebaseConfig.apiKey) {
+        throw new Error("Missing NEXT_PUBLIC_FIREBASE_API_KEY");
+    }
+    if (!firebaseConfig.projectId) {
+        throw new Error("Missing NEXT_PUBLIC_FIREBASE_PROJECT_ID");
     }
 
+    // Initialize Firebase only once
+    console.log("[Firebase Client] Starting initialization...");
+    console.log("[Firebase Client] Config Check:", {
+        hasApiKey: !!firebaseConfig.apiKey,
+        apiKeyLength: firebaseConfig.apiKey?.length,
+        hasProjectId: !!firebaseConfig.projectId,
+        projectId: firebaseConfig.projectId
+    });
+
     app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
+    
+    // Auth MUST be initialized after app
     auth = getAuth(app);
     googleProvider = new GoogleAuthProvider();
-} catch (error) {
-    console.warn("Firebase Client initialization skipped (Build/SSR or missing config).");
-    // Mock auth object to prevent build crashes
-    auth = {} as Auth;
-    googleProvider = {} as GoogleAuthProvider;
+    
+    console.log("[Firebase Client] Initialized successfully. App Name:", app.name);
+} catch (error: any) {
+    if (typeof window !== 'undefined') {
+        console.error("[Firebase Client] Initialization Failed:", error.message);
+        console.error("Please add NEXT_PUBLIC_FIREBASE_API_KEY to your .env or Vercel project settings.");
+    }
+    // We leave auth/googleProvider as undefined.
+    // The UI must check for this.
 }
 
 export { auth, googleProvider, signInWithPopup, sendPasswordResetEmail };

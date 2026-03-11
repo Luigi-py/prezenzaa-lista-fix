@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Plus, Users, Upload, Monitor, MapPin, MessageCircle, X, Settings, Trophy, Award } from "lucide-react";
+import { Plus, Users, Upload, Monitor, MapPin, MessageCircle, X, Settings, Trophy, Award, RefreshCcw } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
@@ -42,7 +42,7 @@ export default function TeacherDashboard() {
 
   useEffect(() => {
     getSession().then(session => {
-        if (session && session.role === 'teacher') {
+        if (session && (session.role === 'teacher' || session.role === 'TEACHER')) {
             setTeacherId(session.uid);
         } else {
             console.warn("No teacher session found");

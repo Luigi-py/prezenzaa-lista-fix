@@ -314,53 +314,57 @@ export async function login(role: "student" | "teacher", identifier: string, cod
             return { success: false, message: `Erro no login: ${error.message}` };
         }
     } 
-    // 2. TEACHER LOGIN (Firebase Auth)
-    else {
-        try {
-            // Verify Password using Firebase Auth (Client SDK usually does this, but we are server-side)
-            // Since Admin SDK doesn't support verifyPassword directly, we should ideally use Client SDK on frontend.
-            // BUT for this hybrid approach, we will simulate it by checking if user exists and comparing a stored hash or using a custom claim.
-            //
-            // CRITICAL: Admin SDK cannot verify passwords.
-            // SOLUTION: We will use a workaround for this MVP or switch to Client SDK.
-            //
-            // TEMPORARY FIX: We will trust the user if they exist in Auth AND match our specific created user.
-            // IN PRODUCTION: Login should happen on CLIENT SIDE using `signInWithEmailAndPassword` from `firebase/auth`.
-            
-            // For now, let's verify if the user exists in Auth
-            const userRecord = await auth.getUserByEmail(identifier);
-            
-            // SECURITY NOTE: We cannot verify the password on the server side with Admin SDK.
-            // To make this work securely without Client SDK refactor, we will check against the specific created user password manually (NOT RECOMMENDED FOR PROD).
-            
-            const demoTeacherEmail = process.env.DEMO_TEACHER_EMAIL || "teacher@demo.com";
-            const demoTeacherPass = process.env.DEMO_TEACHER_PASS || "demo123";
+            // 2. TEACHER LOGIN (Firebase Auth)
+            else {
+                try {
+                    // Log attempt for debugging
+                    console.log(`[TEACHER LOGIN] Attempting login for ${identifier}`);
+                    
+                    // Verify Password using Firebase Auth REST API (simulating Client SDK)
+                    // We prefer this over the hardcoded demo logic
+                    
+                    try {
+                        // Ensure codeOrPassword is provided
+                        if (!codeOrPassword) throw new Error("Senha obrigatória");
+                        
+                        const verifiedUid = await verifyPasswordWithFirebase(identifier, codeOrPassword);
+                        uid = verifiedUid;
+                        console.log(`[TEACHER LOGIN] Firebase Auth Success. UID: ${uid}`);
+                    } catch (e: any) {
+                        console.error("[TEACHER LOGIN] Firebase Verify Error:", e.message);
+                        
+                        // FALLBACK: Check Hardcoded Demo Credentials if Firebase fails (for legacy/dev support)
+                        const demoTeacherEmail = process.env.DEMO_TEACHER_EMAIL || "teacher@demo.com";
+                        const demoTeacherPass = process.env.DEMO_TEACHER_PASS || "demo123";
 
-            if (identifier === demoTeacherEmail && codeOrPassword === demoTeacherPass) {
-                uid = userRecord.uid;
-            } else {
-                 // Try Real Auth
-                 try {
-                     // Ensure codeOrPassword is provided
-                     if (!codeOrPassword) throw new Error("Senha obrigatória");
-                     
-                     const verifiedUid = await verifyPasswordWithFirebase(identifier, codeOrPassword);
-                     uid = verifiedUid;
-                 } catch (e: any) {
-                     // Fallback for other users (simulate failure since we can't verify generic passwords here)
-                     console.error("Login verify error:", e.message);
-                     if (e.message.includes("SERVER_CONFIG_ERROR")) {
+                        if (identifier === demoTeacherEmail && codeOrPassword === demoTeacherPass) {
+                             console.warn("[TEACHER LOGIN] Using Demo Credentials Fallback");
+                             // We need a UID. If verify failed, maybe user doesn't exist in Auth?
+                             // Try to get by email to find UID.
+                             const userRecord = await auth.getUserByEmail(identifier);
+                             uid = userRecord.uid;
+                        } else {
+                             // Re-throw original error if fallback also fails
+                             throw e;
+                        }
+                    }
+
+                } catch (error: any) {
+                     console.error("[TEACHER LOGIN] Final Error:", error);
+                     // Provide more specific error messages
+                     if (error.message.includes("EMAIL_NOT_FOUND") || error.code === 'auth/user-not-found') {
+                         return { success: false, message: "Email não encontrado." };
+                     }
+                     if (error.message.includes("INVALID_PASSWORD") || error.message.includes("INVALID_LOGIN_CREDENTIALS")) {
+                         return { success: false, message: "Senha incorreta." };
+                     }
+                     if (error.message.includes("SERVER_CONFIG_ERROR")) {
                          return { success: false, message: "Erro de configuração no servidor (API Key)." };
                      }
-                     return { success: false, message: "Email ou senha incorretos (V2)." };
-                 }
+                     
+                     return { success: false, message: `Erro no login: ${error.message}` };
+                }
             }
-
-        } catch (error) {
-             console.error("Auth Error:", error);
-             return { success: false, message: "Email não encontrado ou erro no sistema." };
-        }
-    }
 
     // Set session cookie
     // FORCE SECURE FALSE FOR LOCALHOST DEBUGGING IF NEEDED
