@@ -38,9 +38,9 @@ export default function ProjectorPage() {
 
             const newNodes: GraphNode[] = details.presentStudents.map((student, index) => ({
                 id: student.id,
-                name: student.name,
+                name: student.locationCaptured === false ? `${student.name} 📍❌` : student.name,
                 val: (student.xp / 100) + 5, // Size based on XP, minimum 5
-                color: index < 5 ? "#fbbf24" : "#60a5fa", // Gold for early birds (first 5), Blue for others
+                color: student.locationCaptured === false ? "#f97316" : (index < 5 ? "#fbbf24" : "#60a5fa"), // Orange for no-location, Gold for early birds, Blue for others
             }));
 
             setData(prev => {

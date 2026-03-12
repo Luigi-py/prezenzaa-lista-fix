@@ -9,6 +9,7 @@ import {
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import ClassReports from "@/components/teacher/ClassReports";
 import { 
   getClassDetails, 
@@ -33,6 +34,7 @@ import { repairClassStudentUIDs } from "@/actions/repair";
 import { getSession } from "@/actions/auth";
 import Papa from "papaparse";
 import { useToast } from "@/contexts/ToastContext";
+import { resolveStudentDisplayName } from "@/lib/student-name";
 
 interface Student {
     name: string;
@@ -40,6 +42,45 @@ interface Student {
     email: string;
     uid?: string;
 }
+
+interface SyllabusContent {
+    content: string;
+    objectives: string;
+    bibliographyBasic: string;
+    bibliographyComplementary: string;
+}
+
+interface ClassDetailsData {
+    id: string;
+    className: string;
+    students?: Student[];
+    description?: string;
+    schedule?: string;
+    room?: string;
+    teacherName?: string;
+    syllabus?: SyllabusContent;
+    totalClasses?: string | number;
+    syllabusUrl?: string;
+}
+
+interface TeacherStudentProfile {
+    matricula: string;
+    name: string;
+    email?: string | null;
+    uid?: string | null;
+}
+
+function normalizeClassStudent(student: Student): Student {
+    return {
+        ...student,
+        name: resolveStudentDisplayName({
+            candidates: [student.name],
+            matricula: student.matricula
+        })
+    };
+}
+
+type MaterialFormState = Pick<Material, "title" | "type" | "url" | "targetMatricula" | "classDate" | "isVisible">;
 
 interface Analytics {
     attendanceRate: number;
@@ -56,8 +97,7 @@ export default function ClassDetailsPage() {
   const { addToast } = useToast();
 
   const [activeTab, setActiveTab] = useState<"students" | "analytics" | "materials" | "settings">("students");
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const [classData, setClassData] = useState<any>(null);
+  const [classData, setClassData] = useState<ClassDetailsData | null>(null);
   const [loading, setLoading] = useState(true);
   const [teacherId, setTeacherId] = useState<string | null>(null);
   const [recalculating, setRecalculating] = useState<string | null>(null);
@@ -84,16 +124,14 @@ export default function ClassDetailsPage() {
   // Materials State
   const [materials, setMaterials] = useState<Material[]>([]);
   const [isAddMaterialOpen, setIsAddMaterialOpen] = useState(false);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const [newMaterial, setNewMaterial] = useState({ title: "", type: "pdf" as any, url: "", targetMatricula: "", classDate: new Date().toISOString().split('T')[0], isVisible: true });
+  const [newMaterial, setNewMaterial] = useState<MaterialFormState>({ title: "", type: "pdf", url: "", targetMatricula: "", classDate: new Date().toISOString().split('T')[0], isVisible: true });
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   
   // Edit Material State
   const [isEditMaterialOpen, setIsEditMaterialOpen] = useState(false);
   const [editingMaterial, setEditingMaterial] = useState<Material | null>(null);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const [editMaterialForm, setEditMaterialForm] = useState({ title: "", type: "pdf" as any, url: "", targetMatricula: "", classDate: "", isVisible: true });
+  const [editMaterialForm, setEditMaterialForm] = useState<MaterialFormState>({ title: "", type: "pdf", url: "", targetMatricula: "", classDate: "", isVisible: true });
   const [savingMaterial, setSavingMaterial] = useState(false);
 
   const handleOpenEditMaterial = (material: Material) => {
@@ -303,10 +341,9 @@ export default function ClassDetailsPage() {
     try {
         const data = await getClassDetails(classId);
         if (data) {
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const classData = data as any;
+            const classData = data as ClassDetailsData;
             setClassData(classData);
-            setStudents((classData.students as Student[]) || []);
+            setStudents((classData.students || []).map(normalizeClassStudent));
             setSettings({
                 description: classData.description || "",
                 schedule: classData.schedule || "",
@@ -323,21 +360,25 @@ export default function ClassDetailsPage() {
                 const currentStudents = classData.students || [];
                 
                 if (currentStudents.length > 0) {
-                    const allTeacherStudents = await getAllTeacherStudents(teacherId);
+                    const allTeacherStudents = await getAllTeacherStudents(teacherId) as TeacherStudentProfile[];
                     
                     // Filter those who are in this class
-                    const hydratedStudents = allTeacherStudents.filter((s: any) => 
-                        currentStudents.some((staticS: any) => staticS.matricula === s.matricula)
+                    const hydratedStudents = allTeacherStudents.filter((s) => 
+                        currentStudents.some((staticS) => staticS.matricula === s.matricula)
                     );
                     
                     // Map back to Student interface
-                    const mergedStudents = currentStudents.map((staticS: any) => {
-                        const fresh = hydratedStudents.find((s: any) => s.matricula === staticS.matricula);
-                        return {
+                    const mergedStudents = currentStudents.map((staticS) => {
+                        const fresh = hydratedStudents.find((s) => s.matricula === staticS.matricula);
+                        return normalizeClassStudent({
                             ...staticS,
-                            name: fresh?.name || staticS.name,
-                            email: fresh?.email || staticS.email,
-                        };
+                            name: resolveStudentDisplayName({
+                                candidates: [fresh?.name, staticS.name],
+                                matricula: staticS.matricula
+                            }),
+                            email: fresh?.email ?? staticS.email,
+                            uid: fresh?.uid ?? staticS.uid,
+                        });
                     });
                     
                     setStudents(mergedStudents);
@@ -359,7 +400,6 @@ export default function ClassDetailsPage() {
   }, [classId, teacherId]); // Added teacherId dependency
 
   useEffect(() => {
-    // eslint-disable-next-line
     loadData();
   }, [loadData]);
 
@@ -386,18 +426,22 @@ export default function ClassDetailsPage() {
       Papa.parse(file, {
           header: true,
           complete: async (results) => {
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              const parsedStudents = results.data.map((row: any) => {
+              const parsedStudents = results.data.map((row) => {
+                  const sourceRow = typeof row === "object" && row !== null
+                    ? (row as Record<string, unknown>)
+                    : {};
+
                   // Normalize keys to lowercase for flexible matching
-                  const normalizedRow = Object.keys(row).reduce((acc, key) => {
-                      acc[key.toLowerCase()] = row[key];
+                  const normalizedRow = Object.keys(sourceRow).reduce<Record<string, string>>((acc, key) => {
+                      const value = sourceRow[key];
+                      acc[key.toLowerCase()] = typeof value === "string" ? value : String(value ?? "");
                       return acc;
-                  }, {} as any);
+                  }, {});
 
                   return {
-                      matricula: normalizedRow.matricula || normalizedRow.id,
-                      name: normalizedRow.name || normalizedRow.nome,
-                      email: normalizedRow.email
+                      matricula: normalizedRow.matricula || normalizedRow.id || "",
+                      name: normalizedRow.name || normalizedRow.nome || "",
+                      email: normalizedRow.email || ""
                   };
               }).filter((s: Student) => s.matricula && s.name); // Email is optional in backend logic now
 
@@ -560,29 +604,30 @@ export default function ClassDetailsPage() {
       setDeleting(false);
   };
 
-  if (loading) return <div className="p-8 text-center">Carregando dados da turma...</div>;
+  if (loading) return <div className="p-8 text-center text-gray-600 dark:text-gray-300">Carregando dados da turma...</div>;
   if (!classData) return <div className="p-8 text-center text-red-500">Turma não encontrada ou erro ao carregar.</div>;
 
   return (
-    <div className="p-8 max-w-7xl mx-auto min-h-screen bg-gray-50">
+    <div className="p-8 max-w-7xl mx-auto min-h-screen bg-gray-50 dark:bg-gray-950">
       {/* Header */}
       <header className="mb-8">
-        <button onClick={() => router.back()} className="flex items-center text-gray-500 hover:text-gray-900 mb-4 transition-colors">
+        <button onClick={() => router.back()} className="flex items-center text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100 mb-4 transition-colors">
             <ArrowLeft className="w-4 h-4 mr-2" />
             Voltar para Dashboard
         </button>
-        <div className="flex justify-between items-end">
+        <div className="flex flex-col lg:flex-row justify-between lg:items-end gap-4">
             <div>
-                <h1 className="text-3xl font-bold text-gray-900">{classData.className}</h1>
-                <p className="text-gray-500">{students.length} Estudantes Matriculados</p>
+                <h1 className="text-3xl font-bold text-gray-900 dark:text-gray-100">{classData.className}</h1>
+                <p className="text-gray-500 dark:text-gray-400">{students.length} Estudantes Matriculados</p>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+                <ThemeToggle />
                 <Button variant={activeTab === "students" ? "primary" : "ghost"} onClick={() => setActiveTab("students")}>
                     <Users className="w-4 h-4 mr-2" /> Estudantes
                 </Button>
                 <button
                     onClick={() => loadData()}
-                    className="p-2 text-gray-500 hover:text-blue-600 rounded-lg hover:bg-gray-100 transition-colors"
+                    className="p-2 text-gray-500 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-300 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
                     title="Sincronizar Lista"
                 >
                     <RefreshCcw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
@@ -590,7 +635,7 @@ export default function ClassDetailsPage() {
                 <button
                     onClick={handleRecalculateClass}
                     disabled={recalculatingClass}
-                    className={`p-2 rounded-lg transition-colors ${recalculatingClass ? 'text-blue-400 bg-blue-50' : 'text-gray-500 hover:text-green-600 hover:bg-green-50'}`}
+                    className={`p-2 rounded-lg transition-colors ${recalculatingClass ? 'text-blue-400 bg-blue-50 dark:bg-blue-950/30' : 'text-gray-500 dark:text-gray-400 hover:text-green-600 dark:hover:text-green-300 hover:bg-green-50 dark:hover:bg-green-950/30'}`}
                     title="Processar e Recalcular Presenças da Turma"
                 >
                     <BarChart2 className={`w-4 h-4 ${recalculatingClass ? 'animate-pulse' : ''}`} />
@@ -640,20 +685,20 @@ export default function ClassDetailsPage() {
                 <div className="overflow-x-auto">
                     <table className="w-full text-left">
                         <thead>
-                            <tr className="border-b text-gray-500 text-sm">
+                            <tr className="border-b border-gray-200 dark:border-gray-800 text-gray-500 dark:text-gray-400 text-sm">
                                 <th className="pb-3 pl-2">Nome</th>
                                 <th className="pb-3">Matrícula</th>
                                 <th className="pb-3">Email</th>
                                 <th className="pb-3 text-right">Ações</th>
                             </tr>
                         </thead>
-                        <tbody className="divide-y">
+                        <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
                             {students.map((student, i) => (
-                                <tr key={i} className="group hover:bg-gray-50">
+                                <tr key={i} className="group hover:bg-gray-50 dark:hover:bg-gray-800/70">
                                     <td className="py-3 pl-2 font-medium">
                                         <div className="flex items-center gap-3">
                                             {/* Avatar (if available, we need to add avatar to Student interface first, but let's use a placeholder or initials for now) */}
-                                            <div className="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center text-blue-600 font-bold text-xs">
+                                            <div className="w-8 h-8 rounded-full bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center text-blue-600 dark:text-blue-300 font-bold text-xs">
                                                 {student.name.substring(0, 2).toUpperCase()}
                                             </div>
                                             <div>
@@ -662,19 +707,19 @@ export default function ClassDetailsPage() {
                                             </div>
                                         </div>
                                     </td>
-                                    <td className="py-3 text-gray-500 font-mono text-sm">{student.matricula}</td>
-                                    <td className="py-3 text-gray-500">{student.email}</td>
+                                    <td className="py-3 text-gray-500 dark:text-gray-400 font-mono text-sm">{student.matricula}</td>
+                                    <td className="py-3 text-gray-500 dark:text-gray-400">{student.email}</td>
                                     <td className="py-3 text-right">
                                         <button 
                                             onClick={() => handleOpenGradeModal(student)}
-                                            className="text-gray-400 hover:text-blue-500 p-1 mr-2"
+                                            className="text-gray-400 dark:text-gray-500 hover:text-blue-500 dark:hover:text-blue-300 p-1 mr-2"
                                             title="Lançar Nota"
                                         >
                                             <FileText className="w-4 h-4" />
                                         </button>
                                         <button 
                                             onClick={() => handleDeleteStudent(student.matricula)}
-                                            className="text-gray-400 hover:text-red-500 p-1"
+                                            className="text-gray-400 dark:text-gray-500 hover:text-red-500 dark:hover:text-red-300 p-1"
                                             title="Remover Estudante"
                                         >
                                             <Trash2 className="w-4 h-4" />
@@ -684,7 +729,7 @@ export default function ClassDetailsPage() {
                             ))}
                             {students.length === 0 && (
                                 <tr>
-                                    <td colSpan={4} className="py-8 text-center text-gray-400">
+                                    <td colSpan={4} className="py-8 text-center text-gray-400 dark:text-gray-500">
                                         Nenhum estudante cadastrado.
                                     </td>
                                 </tr>
@@ -705,7 +750,7 @@ export default function ClassDetailsPage() {
                         <h3 className="text-lg font-bold mb-4">Histórico de Aulas</h3>
                         <div className="overflow-x-auto">
                             <table className="w-full text-left text-sm">
-                                <thead className="bg-gray-50">
+                                <thead className="bg-gray-50 dark:bg-gray-800">
                                     <tr>
                                         <th className="px-4 py-2">Data</th>
                                         <th className="px-4 py-2">Status</th>
@@ -714,26 +759,26 @@ export default function ClassDetailsPage() {
                                         <th className="px-4 py-2 text-right">Ações</th>
                                     </tr>
                                 </thead>
-                                <tbody className="divide-y">
+                                <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
                                     {analytics.history.map((session) => (
                                         <tr key={session.id}>
                                             <td className="px-4 py-2">{session.date}</td>
                                             <td className="px-4 py-2">
                                                 <span className={`px-2 py-1 rounded-full text-xs font-bold ${
-                                                    session.status === 'OPEN' ? 'bg-green-100 text-green-700' :
-                                                    session.status === 'CANCELLED' ? 'bg-red-100 text-red-700' :
-                                                    'bg-gray-100 text-gray-700'
+                                                    session.status === 'OPEN' ? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300' :
+                                                    session.status === 'CANCELLED' ? 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300' :
+                                                    'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300'
                                                 }`}>
                                                     {session.status === 'OPEN' ? 'Aberta' : 
                                                      session.status === 'CANCELLED' ? 'Cancelada' : 'Finalizada'}
                                                 </span>
                                             </td>
                                             <td className="px-4 py-2 text-center">{session.present}</td>
-                                            <td className="px-4 py-2 text-center text-gray-500">{session.absent}</td>
+                                            <td className="px-4 py-2 text-center text-gray-500 dark:text-gray-400">{session.absent}</td>
                                             <td className="px-4 py-2 text-right">
                                                 <button 
                                                     onClick={() => handleRecalculate(session.id)}
-                                                    className="text-blue-600 hover:text-blue-800 p-1 flex items-center justify-end gap-1 ml-auto"
+                                                    className="text-blue-600 dark:text-blue-300 hover:text-blue-800 dark:hover:text-blue-200 p-1 flex items-center justify-end gap-1 ml-auto"
                                                     title="Recalcular Presenças"
                                                     disabled={recalculating === session.id}
                                                 >
@@ -770,15 +815,15 @@ export default function ClassDetailsPage() {
                         return acc;
                     }, {} as Record<string, Material[]>)).sort((a, b) => b[0].localeCompare(a[0])).map(([date, mats]) => (
                         <div key={date}>
-                            <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wider mb-3 pl-1 flex items-center">
+                            <h3 className="text-sm font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-3 pl-1 flex items-center">
                                 <span className="w-2 h-2 rounded-full bg-blue-400 mr-2"></span>
                                 {date === "Sem data" ? "Materiais Gerais" : new Date(date + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}
                             </h3>
                             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                                 {mats.map((material) => (
-                                    <div key={material.id} className={`border rounded-xl p-4 hover:shadow-md transition-shadow bg-white flex flex-col justify-between group ${material.isVisible === false ? 'border-dashed border-gray-300' : ''}`}>
+                                    <div key={material.id} className={`border rounded-xl p-4 hover:shadow-md transition-shadow bg-white dark:bg-gray-900 dark:border-gray-800 flex flex-col justify-between group ${material.isVisible === false ? 'border-dashed border-gray-300 dark:border-gray-700' : ''}`}>
                                         <div className="flex items-start">
-                                            <div className={`p-2 rounded-lg mr-3 ${material.isVisible !== false ? "bg-blue-50 text-blue-600" : "bg-gray-100 text-gray-400"}`}>
+                                            <div className={`p-2 rounded-lg mr-3 ${material.isVisible !== false ? "bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-300" : "bg-gray-100 dark:bg-gray-800 text-gray-400 dark:text-gray-500"}`}>
                                                 {material.type === 'pdf' && <File className="w-6 h-6" />}
                                                 {material.type === 'image' && <ImageIcon className="w-6 h-6" />}
                                                 {material.type === 'video' && <Video className="w-6 h-6" />}
@@ -787,42 +832,42 @@ export default function ClassDetailsPage() {
                                             <div className="flex-1 min-w-0">
                                                 <div className="flex items-center gap-2 mb-1">
                                                     {material.isVisible === false ? (
-                                                        <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full">Rascunho</span>
+                                                        <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-300 bg-gray-100 dark:bg-gray-800 px-2 py-0.5 rounded-full">Rascunho</span>
                                                     ) : (
-                                                        <span className="text-[10px] font-bold uppercase tracking-wider text-green-600 bg-green-50 px-2 py-0.5 rounded-full">Publicado</span>
+                                                        <span className="text-[10px] font-bold uppercase tracking-wider text-green-600 dark:text-green-300 bg-green-50 dark:bg-green-900/30 px-2 py-0.5 rounded-full">Publicado</span>
                                                     )}
                                                 </div>
-                                                <h4 className={`font-semibold line-clamp-1 ${material.isVisible !== false ? "text-gray-900" : "text-gray-500"}`} title={material.title}>
+                                                <h4 className={`font-semibold line-clamp-1 ${material.isVisible !== false ? "text-gray-900 dark:text-gray-100" : "text-gray-500 dark:text-gray-400"}`} title={material.title}>
                                                     {material.title}
                                                 </h4>
-                                                <p className="text-xs text-gray-500 mt-1">
+                                                <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
                                                     Adicionado em {new Date(material.createdAt).toLocaleDateString('pt-BR')}
                                                 </p>
                                                 {material.targetMatricula && (
-                                                    <span className="mt-2 inline-block text-xs font-medium text-blue-700 bg-blue-50 px-2 py-1 rounded">
+                                                    <span className="mt-2 inline-block text-xs font-medium text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-900/30 px-2 py-1 rounded">
                                                         Apenas para: {material.targetMatricula}
                                                     </span>
                                                 )}
                                             </div>
                                         </div>
-                                        <div className="flex justify-end gap-2 mt-4 pt-2 border-t border-gray-100 opacity-0 group-hover:opacity-100 transition-opacity">
+                                        <div className="flex justify-end gap-2 mt-4 pt-2 border-t border-gray-100 dark:border-gray-800 opacity-0 group-hover:opacity-100 transition-opacity">
                                             <button 
                                                 onClick={() => handleToggleVisibility(material.id, material.isVisible !== false)}
-                                                className={`p-2 rounded-lg transition-colors ${material.isVisible !== false ? 'text-gray-500 hover:text-blue-600 hover:bg-blue-50' : 'text-blue-600 bg-blue-50 hover:bg-blue-100'}`}
+                                                className={`p-2 rounded-lg transition-colors ${material.isVisible !== false ? 'text-gray-500 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-900/30' : 'text-blue-600 dark:text-blue-300 bg-blue-50 dark:bg-blue-900/30 hover:bg-blue-100 dark:hover:bg-blue-900/40'}`}
                                                 title={material.isVisible !== false ? "Ocultar para alunos" : "Mostrar para alunos"}
                                             >
                                                 {material.isVisible !== false ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
                                             </button>
                                             <button 
                                                 onClick={() => handleOpenEditMaterial(material)}
-                                                className="p-2 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                                                className="p-2 text-gray-500 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-900/30 rounded-lg transition-colors"
                                                 title="Editar Material"
                                             >
                                                 <Pencil className="w-4 h-4" />
                                             </button>
                                             <button 
                                                 onClick={() => handleDeleteMaterial(material.id)}
-                                                className="p-2 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                                                className="p-2 text-gray-500 dark:text-gray-400 hover:text-red-600 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-900/30 rounded-lg transition-colors"
                                                 title="Excluir Material"
                                             >
                                                 <Trash2 className="w-4 h-4" />
@@ -836,7 +881,7 @@ export default function ClassDetailsPage() {
                     ))}
                     
                     {materials.length === 0 && (
-                        <div className="col-span-full py-12 text-center text-gray-400 border-dashed border-2 rounded-xl">
+                        <div className="col-span-full py-12 text-center text-gray-400 dark:text-gray-500 border-dashed border-2 border-gray-200 dark:border-gray-700 rounded-xl">
                             <p>Nenhum material adicionado.</p>
                         </div>
                     )}
@@ -850,21 +895,21 @@ export default function ClassDetailsPage() {
                 <h2 className="text-xl font-bold mb-6">Configurações da Turma</h2>
                 <form onSubmit={handleSaveSettings} className="space-y-6">
                     <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1">Descrição / Ementa</label>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Descrição / Ementa</label>
                         <textarea 
-                            className="w-full rounded-lg border border-gray-300 p-3 h-32 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                            className="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 p-3 h-32 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                             placeholder="Descreva o conteúdo da turma, objetivos e informações importantes para os alunos..."
                             value={settings.description}
                             onChange={e => setSettings({...settings, description: e.target.value})}
                         />
-                        <p className="text-xs text-gray-500 mt-1">Essa informação ficará visível para os alunos.</p>
+                        <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">Essa informação ficará visível para os alunos.</p>
                     </div>
 
                     <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1">Plano de Ensino (PDF)</label>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Plano de Ensino (PDF)</label>
                         <div className="flex items-center gap-4">
                             {settings.syllabusUrl ? (
-                                <div className="flex items-center gap-2 p-2 bg-blue-50 text-blue-700 rounded-lg border border-blue-100">
+                                <div className="flex items-center gap-2 p-2 bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 rounded-lg border border-blue-100 dark:border-blue-900/40">
                                     <FileText className="w-5 h-5" />
                                     <a href={settings.syllabusUrl} target="_blank" rel="noreferrer" className="text-sm underline font-medium">
                                         Visualizar Plano de Ensino Atual
@@ -872,14 +917,14 @@ export default function ClassDetailsPage() {
                                     <button 
                                         type="button" 
                                         onClick={() => setSettings({...settings, syllabusUrl: ""})}
-                                        className="ml-2 p-1 hover:bg-blue-100 rounded-full text-blue-500"
+                                        className="ml-2 p-1 hover:bg-blue-100 dark:hover:bg-blue-900/40 rounded-full text-blue-500 dark:text-blue-300"
                                         title="Remover"
                                     >
                                         <X className="w-4 h-4" />
                                     </button>
                                 </div>
                             ) : (
-                                <div className="border-2 border-dashed border-gray-300 rounded-lg p-4 w-full text-center hover:bg-gray-50 transition-colors relative">
+                                <div className="border-2 border-dashed border-gray-300 dark:border-gray-700 rounded-lg p-4 w-full text-center hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors relative">
                                     <input 
                                         type="file" 
                                         accept=".pdf"
@@ -888,8 +933,8 @@ export default function ClassDetailsPage() {
                                         disabled={uploadingSyllabus}
                                     />
                                     <div className="flex flex-col items-center">
-                                        <Upload className={`w-6 h-6 mb-1 ${uploadingSyllabus ? 'text-blue-500 animate-bounce' : 'text-gray-400'}`} />
-                                        <span className="text-sm font-medium text-gray-600">
+                                        <Upload className={`w-6 h-6 mb-1 ${uploadingSyllabus ? 'text-blue-500 animate-bounce' : 'text-gray-400 dark:text-gray-500'}`} />
+                                        <span className="text-sm font-medium text-gray-600 dark:text-gray-300">
                                             {uploadingSyllabus ? "Enviando..." : "Clique para enviar o PDF do Plano de Ensino"}
                                         </span>
                                     </div>
@@ -920,7 +965,7 @@ export default function ClassDetailsPage() {
                                 minLength={5}
                                 maxLength={100}
                             />
-                            <p className="text-xs text-gray-500 mt-1">Mínimo 5 caracteres. Apenas letras e espaços.</p>
+                            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">Mínimo 5 caracteres. Apenas letras e espaços.</p>
                         </div>
                         <div className="md:col-span-2">
                             <Input 
@@ -933,15 +978,15 @@ export default function ClassDetailsPage() {
                                 max={365}
                                 required
                             />
-                            <p className="text-xs text-gray-500 mt-1">Obrigatório para cálculo de frequência.</p>
+                            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">Obrigatório para cálculo de frequência.</p>
                         </div>
                     </div>
 
-                    <div className="pt-4 flex justify-between border-t border-gray-100 mt-8">
+                    <div className="pt-4 flex justify-between border-t border-gray-100 dark:border-gray-800 mt-8">
                         <Button 
                             type="button" 
                             variant="ghost" 
-                            className="text-red-500 hover:text-red-700 hover:bg-red-50"
+                            className="text-red-500 dark:text-red-300 hover:text-red-700 dark:hover:text-red-200 hover:bg-red-50 dark:hover:bg-red-900/20"
                             onClick={() => setIsDeleteModalOpen(true)}
                         >
                             <Trash2 className="w-4 h-4 mr-2" />
@@ -954,7 +999,7 @@ export default function ClassDetailsPage() {
                                 variant="outline"
                                 onClick={handleRepairUIDs}
                                 isLoading={repairingUIDs}
-                                className="border-orange-200 hover:bg-orange-50 text-orange-700"
+                                className="border-orange-200 dark:border-orange-900/40 hover:bg-orange-50 dark:hover:bg-orange-900/20 text-orange-700 dark:text-orange-300"
                                 title="Reparar UIDs dos Alunos (Sincronizar com dados do sistema)"
                             >
                                 <Pencil className="w-4 h-4 mr-2" />
@@ -965,7 +1010,7 @@ export default function ClassDetailsPage() {
                                 variant="outline"
                                 onClick={handleRestoreFiles}
                                 isLoading={restoringFiles}
-                                className="border-blue-200 hover:bg-blue-50 text-blue-700"
+                                className="border-blue-200 dark:border-blue-900/40 hover:bg-blue-50 dark:hover:bg-blue-900/20 text-blue-700 dark:text-blue-300"
                                 title="Verificar e restaurar arquivos perdidos"
                             >
                                 <RefreshCcw className="w-4 h-4 mr-2" />
@@ -984,9 +1029,9 @@ export default function ClassDetailsPage() {
       {/* MODAL: DELETE CLASS */}
       {isDeleteModalOpen && (
           <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-              <div className="bg-white rounded-xl shadow-xl w-full max-w-md p-6">
+              <div className="bg-white dark:bg-gray-900 rounded-xl shadow-xl w-full max-w-md p-6 border border-gray-200 dark:border-gray-800">
                   <h3 className="text-lg font-bold mb-2 text-red-600">Excluir Turma</h3>
-                  <p className="text-gray-600 mb-6">
+                  <p className="text-gray-600 dark:text-gray-300 mb-6">
                       Tem certeza que deseja excluir a turma <strong>{classData.className}</strong>? 
                       Esta ação não pode ser desfeita e todos os dados associados (alunos, sessões, materiais) serão perdidos.
                   </p>
@@ -1007,9 +1052,9 @@ export default function ClassDetailsPage() {
       {/* MODAL: GRADE */}
       {isGradeModalOpen && selectedStudentForGrade && (
           <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-              <div className="bg-white rounded-xl shadow-xl w-full max-w-md p-6">
-                  <h3 className="text-lg font-bold mb-2">Lançar Nota</h3>
-                  <p className="text-sm text-gray-500 mb-4">Estudante: <strong>{selectedStudentForGrade.name}</strong></p>
+              <div className="bg-white dark:bg-gray-900 rounded-xl shadow-xl w-full max-w-md p-6 border border-gray-200 dark:border-gray-800">
+                  <h3 className="text-lg font-bold mb-2 text-gray-900 dark:text-gray-100">Lançar Nota</h3>
+                  <p className="text-sm text-gray-500 dark:text-gray-400 mb-4">Estudante: <strong>{selectedStudentForGrade.name}</strong></p>
                   
                   <form onSubmit={handleSaveGrade} className="space-y-4">
                       <Input 
@@ -1020,9 +1065,9 @@ export default function ClassDetailsPage() {
                           onChange={e => setGradeForm({...gradeForm, title: e.target.value})}
                       />
                       <div>
-                          <label className="block text-sm font-medium text-gray-700 mb-1">Bimestre</label>
+                          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Bimestre</label>
                           <select
-                              className="w-full rounded-lg border border-gray-300 p-2 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                              className="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 p-2 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                               value={gradeForm.term}
                               onChange={e => setGradeForm({...gradeForm, term: e.target.value})}
                           >
@@ -1044,9 +1089,9 @@ export default function ClassDetailsPage() {
                           onChange={e => setGradeForm({...gradeForm, score: e.target.value})}
                       />
                       <div>
-                          <label className="block text-sm font-medium text-gray-700 mb-1">Observação</label>
+                          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Observação</label>
                           <textarea 
-                              className="w-full rounded-lg border border-gray-300 p-3 h-24 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                              className="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 p-3 h-24 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                               placeholder="Feedback para o aluno..."
                               value={gradeForm.observation}
                               onChange={e => setGradeForm({...gradeForm, observation: e.target.value})}
@@ -1064,8 +1109,8 @@ export default function ClassDetailsPage() {
       {/* MODAL: ADD STUDENT */}
       {isAddStudentOpen && (
           <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-              <div className="bg-white rounded-xl shadow-xl w-full max-w-md p-6">
-                  <h3 className="text-lg font-bold mb-4">Novo Estudante</h3>
+              <div className="bg-white dark:bg-gray-900 rounded-xl shadow-xl w-full max-w-md p-6 border border-gray-200 dark:border-gray-800">
+                  <h3 className="text-lg font-bold mb-4 text-gray-900 dark:text-gray-100">Novo Estudante</h3>
                   <form onSubmit={handleAddStudent} className="space-y-4">
                       <Input 
                           label="Nome Completo" 
@@ -1098,8 +1143,8 @@ export default function ClassDetailsPage() {
       {/* MODAL: ADD MATERIAL */}
       {isAddMaterialOpen && (
           <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-              <div className="bg-white rounded-xl shadow-xl w-full max-w-md p-6">
-                  <h3 className="text-lg font-bold mb-4">Adicionar Material</h3>
+              <div className="bg-white dark:bg-gray-900 rounded-xl shadow-xl w-full max-w-md p-6 border border-gray-200 dark:border-gray-800">
+                  <h3 className="text-lg font-bold mb-4 text-gray-900 dark:text-gray-100">Adicionar Material</h3>
                   <form onSubmit={handleAddMaterial} className="space-y-4">
                       <Input 
                           label="Título" 
@@ -1108,12 +1153,11 @@ export default function ClassDetailsPage() {
                           onChange={e => setNewMaterial({...newMaterial, title: e.target.value})}
                       />
                       <div>
-                          <label className="block text-sm font-medium text-gray-700 mb-1">Tipo</label>
+                          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Tipo</label>
                           <select 
-                              className="w-full rounded-lg border border-gray-300 p-2"
+                              className="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 p-2"
                               value={newMaterial.type}
-                              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                              onChange={e => setNewMaterial({...newMaterial, type: e.target.value as any})}
+                              onChange={e => setNewMaterial({...newMaterial, type: e.target.value as Material["type"]})}
                       >
                           <option value="pdf">PDF / Arquivo</option>
                           <option value="image">Imagem</option>
@@ -1123,7 +1167,7 @@ export default function ClassDetailsPage() {
                       </div>
 
                       {newMaterial.type === 'pdf' && (
-                          <div className="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center hover:bg-gray-50 transition-colors">
+                          <div className="border-2 border-dashed border-gray-300 dark:border-gray-700 rounded-lg p-6 text-center hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors">
                               <input 
                                   type="file" 
                                   accept=".pdf,.doc,.docx,.ppt,.pptx,.zip"
@@ -1133,14 +1177,14 @@ export default function ClassDetailsPage() {
                                   disabled={uploading}
                               />
                               <label htmlFor="file-upload" className="cursor-pointer flex flex-col items-center">
-                                  <Upload className={`w-8 h-8 mb-2 ${uploading ? 'text-blue-500 animate-bounce' : 'text-gray-400'}`} />
-                                  <span className="text-sm font-medium text-gray-700">
+                                  <Upload className={`w-8 h-8 mb-2 ${uploading ? 'text-blue-500 animate-bounce' : 'text-gray-400 dark:text-gray-500'}`} />
+                                  <span className="text-sm font-medium text-gray-700 dark:text-gray-200">
                                       {uploading ? "Enviando..." : "Clique para selecionar PDF ou Arquivo"}
                                   </span>
-                                  <span className="text-xs text-gray-500 mt-1">Máx. 50MB</span>
+                                  <span className="text-xs text-gray-500 dark:text-gray-400 mt-1">Máx. 50MB</span>
                               </label>
                               {uploadProgress > 0 && uploadProgress < 100 && (
-                                  <div className="w-full bg-gray-200 rounded-full h-1.5 mt-4">
+                                  <div className="w-full bg-gray-200 dark:bg-gray-800 rounded-full h-1.5 mt-4">
                                       <div className="bg-blue-600 h-1.5 rounded-full" style={{ width: `${uploadProgress}%` }}></div>
                                   </div>
                               )}
@@ -1172,9 +1216,9 @@ export default function ClassDetailsPage() {
                               id="isVisible" 
                               checked={newMaterial.isVisible !== false}
                               onChange={e => setNewMaterial({...newMaterial, isVisible: e.target.checked})}
-                              className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
+                              className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 dark:border-gray-600 rounded accent-blue-600"
                           />
-                          <label htmlFor="isVisible" className="text-sm text-gray-700">Visível para alunos</label>
+                          <label htmlFor="isVisible" className="text-sm text-gray-700 dark:text-gray-300">Visível para alunos</label>
                       </div>
                       <div className="flex justify-end gap-2 pt-2">
                           <Button type="button" variant="ghost" onClick={() => setIsAddMaterialOpen(false)}>Cancelar</Button>
@@ -1188,8 +1232,8 @@ export default function ClassDetailsPage() {
       {/* MODAL: EDIT MATERIAL */}
       {isEditMaterialOpen && (
           <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-              <div className="bg-white rounded-xl shadow-xl w-full max-w-md p-6">
-                  <h3 className="text-lg font-bold mb-4">Editar Material</h3>
+              <div className="bg-white dark:bg-gray-900 rounded-xl shadow-xl w-full max-w-md p-6 border border-gray-200 dark:border-gray-800">
+                  <h3 className="text-lg font-bold mb-4 text-gray-900 dark:text-gray-100">Editar Material</h3>
                   <form onSubmit={handleUpdateMaterial} className="space-y-4">
                       <Input 
                           label="Título" 
@@ -1198,12 +1242,11 @@ export default function ClassDetailsPage() {
                           onChange={e => setEditMaterialForm({...editMaterialForm, title: e.target.value})}
                       />
                       <div>
-                          <label className="block text-sm font-medium text-gray-700 mb-1">Tipo</label>
+                          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Tipo</label>
                           <select 
-                              className="w-full rounded-lg border border-gray-300 p-2"
+                              className="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 p-2"
                               value={editMaterialForm.type}
-                              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                              onChange={e => setEditMaterialForm({...editMaterialForm, type: e.target.value as any})}
+                              onChange={e => setEditMaterialForm({...editMaterialForm, type: e.target.value as Material["type"]})}
                       >
                           <option value="pdf">PDF / Arquivo</option>
                           <option value="image">Imagem</option>
@@ -1237,9 +1280,9 @@ export default function ClassDetailsPage() {
                               id="isVisibleEdit" 
                               checked={editMaterialForm.isVisible !== false}
                               onChange={e => setEditMaterialForm({...editMaterialForm, isVisible: e.target.checked})}
-                              className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
+                              className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 dark:border-gray-600 rounded accent-blue-600"
                           />
-                          <label htmlFor="isVisibleEdit" className="text-sm text-gray-700">Visível para alunos</label>
+                          <label htmlFor="isVisibleEdit" className="text-sm text-gray-700 dark:text-gray-300">Visível para alunos</label>
                       </div>
                       <div className="flex justify-end gap-2 pt-2">
                           <Button type="button" variant="ghost" onClick={() => setIsEditMaterialOpen(false)}>Cancelar</Button>

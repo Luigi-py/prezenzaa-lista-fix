@@ -19,10 +19,11 @@ interface Badge {
 interface StudentRow {
     matricula: string;
     name: string;
-    email: string;
-    uid?: string;
+    email?: string | null;
+    phone?: string | null;
+    uid?: string | null;
     classes: { id: string; name: string }[];
-    lastAccess?: string; // ISO String
+    lastAccess?: string | null; // ISO String
 }
 
 export default function StudentsPage() {
@@ -106,7 +107,8 @@ export default function StudentsPage() {
             result = result.filter(s => 
                 s.name.toLowerCase().includes(lower) || 
                 s.matricula.includes(lower) ||
-                (s.email && s.email.toLowerCase().includes(lower))
+                (s.email && s.email.toLowerCase().includes(lower)) ||
+                (s.phone && s.phone.toLowerCase().includes(lower))
             );
         }
 
@@ -203,15 +205,23 @@ export default function StudentsPage() {
         const res = await updateStudentProfile(selectedStudent.matricula, profileData);
         if (res.success) {
             alert("Perfil atualizado com sucesso!");
-            // Update local state if name/matricula/email changed
+            // Update local state so the table reflects the latest profile data immediately.
             setAllStudents(prev => prev.map(s => 
                 s.matricula === selectedStudent.matricula ? { 
                     ...s, 
                     name: profileData.name,
                     email: profileData.email,
+                    phone: profileData.phone,
                     matricula: profileData.matricula
                 } : s
             ));
+            setSelectedStudent(prev => prev ? {
+                ...prev,
+                name: profileData.name,
+                email: profileData.email,
+                phone: profileData.phone,
+                matricula: profileData.matricula
+            } : prev);
             setModalAction(null);
         } else {
             alert("Erro: " + res.message);
@@ -350,7 +360,7 @@ export default function StudentsPage() {
                             <tbody className="divide-y">
                                 {filteredStudents.length === 0 ? (
                                     <tr>
-                                        <td colSpan={5} className="px-6 py-12 text-center text-gray-400">
+                                        <td colSpan={6} className="px-6 py-12 text-center text-gray-400">
                                             Nenhum estudante encontrado.
                                         </td>
                                     </tr>
@@ -396,14 +406,25 @@ export default function StudentsPage() {
                                                 )}
                                             </td>
                                             <td className="px-6 py-4">
-                                                {student.email ? (
-                                                    <a href={`mailto:${student.email}`} className="text-blue-600 hover:underline flex items-center">
-                                                        <Mail className="w-3 h-3 mr-1" />
-                                                        {student.email}
-                                                    </a>
-                                                ) : (
-                                                    <span className="text-gray-400 text-xs italic">Não informado</span>
-                                                )}
+                                                <div className="space-y-1 text-xs">
+                                                    {student.email ? (
+                                                        <a href={`mailto:${student.email}`} className="text-blue-600 hover:underline flex items-center">
+                                                            <Mail className="w-3 h-3 mr-1" />
+                                                            {student.email}
+                                                        </a>
+                                                    ) : (
+                                                        <span className="text-gray-400 italic block">Email não informado</span>
+                                                    )}
+
+                                                    {student.phone ? (
+                                                        <a href={`tel:${student.phone}`} className="text-gray-600 hover:underline flex items-center">
+                                                            <Phone className="w-3 h-3 mr-1" />
+                                                            {student.phone}
+                                                        </a>
+                                                    ) : (
+                                                        <span className="text-gray-400 italic block">Telefone não informado</span>
+                                                    )}
+                                                </div>
                                             </td>
                                             <td className="px-6 py-4 text-right relative">
                                                 <button 
