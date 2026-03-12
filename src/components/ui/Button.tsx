@@ -11,11 +11,11 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 const Button = forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant = "primary", size = "md", isLoading, children, disabled, ...props }, ref) => {
     const variants = {
-      primary: "bg-blue-600 text-white hover:bg-blue-700 shadow-md",
-      secondary: "bg-gray-800 text-white hover:bg-gray-900",
-      outline: "border-2 border-gray-200 bg-transparent hover:bg-gray-50 text-gray-900",
-      ghost: "bg-transparent hover:bg-gray-100 text-gray-700",
-      danger: "bg-red-500 text-white hover:bg-red-600",
+      primary: "bg-blue-600 text-white hover:bg-blue-700 shadow-md shadow-blue-950/10 dark:shadow-blue-950/30",
+      secondary: "bg-gray-800 text-white hover:bg-gray-900 dark:bg-gray-700 dark:hover:bg-gray-600",
+      outline: "border-2 border-gray-200 bg-white text-gray-900 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 dark:hover:bg-gray-800",
+      ghost: "bg-transparent text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-white",
+      danger: "bg-red-500 text-white hover:bg-red-600 shadow-sm shadow-red-950/10 dark:shadow-red-950/30",
     };
 
     const sizes = {
