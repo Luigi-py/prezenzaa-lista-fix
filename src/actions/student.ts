@@ -1,9 +1,11 @@
 "use server";
 
-import { db } from "@/lib/firebase-admin";
+import { db, auth } from "@/lib/firebase-admin";
+import { revalidatePath } from "next/cache";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { sendWhatsAppMessage } from "@/lib/whatsapp";
+import { resolveStudentDisplayName } from "@/lib/student-name";
 
 /**
  * Fetches comprehensive data for the student dashboard.
@@ -74,7 +76,11 @@ export async function getStudentData(userId: string) {
     }
 
     return {
-      name: userData?.name || "Estudante",
+      name: resolveStudentDisplayName({
+        candidates: [userData?.name],
+        matricula: userData?.matricula,
+        neutralFallback: "Estudante"
+      }),
       matricula: userData?.matricula || "N/A",
       email: userData?.email || "",
       phone: userData?.phone || "", // Added phone to return
@@ -84,6 +90,7 @@ export async function getStudentData(userId: string) {
       linkedinUrl: userData?.linkedinUrl || "",
       xp: userData?.gamification?.xp || 0,
       notifications: userData?.notifications || { email: true, whatsapp: false }, // Added notifications
+      preferences: userData?.preferences || { theme: "system", language: "pt-BR" }, // System preferences
       badges: (userData?.gamification?.badges || []).map((b: any) => {
           if (typeof b === 'string') {
               return { name: b, color: "#3B82F6", icon: "star" }; // Default blue
@@ -107,7 +114,7 @@ export async function getStudentData(userId: string) {
  * @param {string} userId - The student's user ID
  * @returns {Promise<Array<Object>>} List of materials
  */
-export async function updateStudentProfile(userId: string, data: { name?: string; course?: string; phone?: string; profilePhoto?: string; notifications?: { email: boolean; whatsapp: boolean } }) {
+export async function updateStudentProfile(userId: string, data: { name?: string; email?: string; course?: string; phone?: string; profilePhoto?: string; notifications?: { email: boolean; whatsapp: boolean }; preferences?: { theme: string; language: string } }) {
     try {
         const userRef = db.collection("users").doc(userId);
         const userDoc = await userRef.get();
@@ -116,16 +123,120 @@ export async function updateStudentProfile(userId: string, data: { name?: string
             return { success: false, message: "Usuário não encontrado" };
         }
 
-        const updates: any = {};
-        if (data.name) updates.name = data.name;
-        if (data.course) updates.course = data.course;
-        if (data.phone) updates.phone = data.phone;
-        if (data.profilePhoto) updates.avatarUrl = data.profilePhoto; // Map profilePhoto to avatarUrl
+        const currentUserData = userDoc.data() || {};
+        const nextName = data.name !== undefined
+            ? resolveStudentDisplayName({
+                candidates: [data.name, currentUserData?.name],
+                matricula: currentUserData?.matricula,
+                neutralFallback: "Estudante"
+            })
+            : undefined;
+        const nextEmail = typeof data.email === "string" ? data.email.trim().toLowerCase() : undefined;
+        const nextCourse = typeof data.course === "string" ? data.course.trim() : undefined;
+        const nextPhone = typeof data.phone === "string" ? data.phone.trim() : undefined;
+
+        if (nextEmail !== undefined) {
+            if (!nextEmail) {
+                return { success: false, message: "Informe um email válido." };
+            }
+
+            const existingEmailQuery = await db.collection("users")
+                .where("email", "==", nextEmail)
+                .limit(1)
+                .get();
+
+            if (!existingEmailQuery.empty && existingEmailQuery.docs[0].id !== userId) {
+                return { success: false, message: "Este email já está em uso por outro usuário." };
+            }
+        }
+
+        const authUpdates: { email?: string; displayName?: string } = {};
+
+        if (nextEmail !== undefined && nextEmail !== currentUserData?.email) {
+            authUpdates.email = nextEmail;
+        }
+
+        if (nextName && nextName !== currentUserData?.name) {
+            authUpdates.displayName = nextName;
+        }
+
+        if (Object.keys(authUpdates).length > 0) {
+            try {
+                await auth.updateUser(userId, authUpdates);
+            } catch (error: any) {
+                console.error("Error updating Auth profile:", error);
+
+                if (error?.code === "auth/email-already-exists") {
+                    return { success: false, message: "Este email já está em uso." };
+                }
+
+                if (error?.code === "auth/invalid-email") {
+                    return { success: false, message: "Email inválido." };
+                }
+
+                return { success: false, message: "Erro ao atualizar email do aluno." };
+            }
+        }
+
+        const updates: Record<string, unknown> = {};
+        if (nextName !== undefined) updates.name = nextName;
+        if (nextEmail !== undefined) updates.email = nextEmail;
+        if (nextCourse !== undefined) updates.course = nextCourse;
+        if (nextPhone !== undefined) updates.phone = nextPhone;
+        if (data.profilePhoto !== undefined) updates.avatarUrl = data.profilePhoto || null; // Map profilePhoto to avatarUrl
         if (data.notifications) updates.notifications = data.notifications; // Update notifications preference
+        if (data.preferences) updates.preferences = data.preferences; // Update system preferences (theme, language)
         
         updates.updatedAt = new Date();
 
         await userRef.update(updates);
+
+        const currentMatricula = currentUserData?.matricula;
+        const classesSnapshot = await db.collection("classes").get();
+        const batch = db.batch();
+        let hasClassUpdates = false;
+
+        classesSnapshot.docs.forEach((classDoc) => {
+            const classData = classDoc.data();
+            const students = Array.isArray(classData.students) ? classData.students : [];
+            let changed = false;
+
+            const updatedStudents = students.map((student: any) => {
+                const matchesByUid = student?.uid === userId;
+                const matchesByMatricula = currentMatricula ? student?.matricula === currentMatricula : false;
+
+                if (!matchesByUid && !matchesByMatricula) {
+                    return student;
+                }
+
+                changed = true;
+
+                return {
+                    ...student,
+                    uid: student?.uid || userId,
+                    name: nextName ?? student?.name,
+                    email: nextEmail ?? student?.email ?? null,
+                    phone: nextPhone ?? student?.phone ?? null,
+                };
+            });
+
+            if (changed) {
+                hasClassUpdates = true;
+                batch.update(classDoc.ref, {
+                    students: updatedStudents,
+                    updatedAt: new Date()
+                });
+            }
+        });
+
+        if (hasClassUpdates) {
+            await batch.commit();
+        }
+
+        revalidatePath("/student");
+        revalidatePath("/student/settings");
+        revalidatePath("/teacher/students");
+
         return { success: true };
     } catch (error) {
         console.error("Error updating student profile:", error);

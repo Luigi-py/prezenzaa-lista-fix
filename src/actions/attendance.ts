@@ -8,8 +8,8 @@ import { FieldValue } from "firebase-admin/firestore";
 interface CheckInData {
   userId: string;
   accessCode: string;
-  latitude: number;
-  longitude: number;
+  latitude?: number;
+  longitude?: number;
 }
 
 function getHaversineDistance(lat1: number, lon1: number, lat2: number, lon2: number) {
@@ -33,6 +33,9 @@ export async function checkIn(data: CheckInData) {
     const headersList = await headers(); // Await headers() in Next.js 15+
     const ip = headersList.get("x-forwarded-for") || "127.0.0.1";
 
+    // Determine if geolocation was provided
+    const hasLocation = typeof latitude === "number" && typeof longitude === "number" && !(latitude === 0 && longitude === 0);
+
     // 1. Find the session
     const sessionsSnapshot = await db
       .collection("sessions")
@@ -44,8 +47,8 @@ export async function checkIn(data: CheckInData) {
     if (sessionsSnapshot.empty) {
       // For demo purposes, if accessCode is "123456", allow it as a mock session
       if (accessCode === "123456") {
-        return { 
-          success: true, 
+        return {
+          success: true,
           message: "Presença confirmada (MOCK)! +10 XP",
           xpEarned: 10,
           mock: true
@@ -58,21 +61,21 @@ export async function checkIn(data: CheckInData) {
     const session = sessionDoc.data();
     const sessionId = sessionDoc.id;
 
-    // 2. Validate Geolocation (if configured in class)
-    if (session.location) {
+    // 2. Validate Geolocation (only if session requires location AND student provided coords)
+    if (session.location && hasLocation) {
         const distance = getHaversineDistance(
-            latitude,
-            longitude,
+            latitude!,
+            longitude!,
             session.location.latitude,
             session.location.longitude
         );
-        
+
         const allowedRadius = session.allowedRadius || 100; // Default 100 meters
-        
+
         if (distance > allowedRadius) {
-            return { 
-                success: false, 
-                message: `Você está fora do local da aula. Distância: ${Math.round(distance)}m (Permitido: ${allowedRadius}m)` 
+            return {
+                success: false,
+                message: `Você está fora do local da aula. Distância: ${Math.round(distance)}m (Permitido: ${allowedRadius}m)`
             };
         }
     }
@@ -105,14 +108,17 @@ export async function checkIn(data: CheckInData) {
         }
 
         const attendanceRef = db.collection("attendance").doc();
-        
+
         t.set(attendanceRef, {
             sessionId: sessionDoc.id,
             studentId: userId,
             timestamp: new Date(),
             ip,
-            latitude,
-            longitude,
+            ipAddress: ip,
+            latitude: hasLocation ? latitude : null,
+            longitude: hasLocation ? longitude : null,
+            locationCaptured: hasLocation,
+            locationFallback: hasLocation ? null : "ip",
             pointsEarned,
             badgeEarned
         });
@@ -188,13 +194,15 @@ export async function checkIn(data: CheckInData) {
         }
     }
 
-    return { 
-      success: true, 
-      message: badgeEarned 
-        ? `Presença confirmada! +${pointsEarned} XP e Badge ${badgeEarned} 🏆` 
-        : `Presença confirmada! +${pointsEarned} XP`,
+    const locationNote = hasLocation ? "" : "\n📍 Nota: localização não capturada — IP registrado como alternativa.";
+    return {
+      success: true,
+      message: badgeEarned
+        ? `Presença confirmada! +${pointsEarned} XP e Badge ${badgeEarned} 🏆${locationNote}`
+        : `Presença confirmada! +${pointsEarned} XP${locationNote}`,
       xpEarned: pointsEarned,
-      badge: badgeEarned
+      badge: badgeEarned,
+      locationCaptured: hasLocation
     };
   } catch (error: any) {
     console.error("[CHECK-IN ERROR]", error);

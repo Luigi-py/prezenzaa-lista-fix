@@ -3,8 +3,85 @@
 import { db, auth } from "@/lib/firebase-admin";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { resolveStudentDisplayName, getStudentFallbackName } from "@/lib/student-name";
 
 // ... (Mocks can be removed or kept for testing)
+
+const LAST_ACCESS_THROTTLE_MS = 5 * 60 * 1000;
+
+function normalizeTimestamp(value: unknown): string | null {
+    if (!value) return null;
+    if (typeof value === "string") return value;
+    if (value instanceof Date) return value.toISOString();
+
+    if (
+        typeof value === "object" &&
+        value !== null &&
+        "toDate" in value &&
+        typeof (value as { toDate?: () => Date }).toDate === "function"
+    ) {
+        return (value as { toDate: () => Date }).toDate().toISOString();
+    }
+
+    return null;
+}
+
+async function touchLastAccess(uid: string, currentValue?: unknown) {
+    const currentIso = normalizeTimestamp(currentValue);
+
+    if (currentIso) {
+        const currentTime = Date.parse(currentIso);
+        if (!Number.isNaN(currentTime) && Date.now() - currentTime < LAST_ACCESS_THROTTLE_MS) {
+            return currentIso;
+        }
+    }
+
+    const nextIso = new Date().toISOString();
+
+    try {
+        await db.collection("users").doc(uid).set({ lastAccess: nextIso }, { merge: true });
+        return nextIso;
+    } catch (error) {
+        console.warn("Failed to update lastAccess timestamp:", error);
+        return currentIso;
+    }
+}
+
+async function syncStudentIdentity(uid: string, options: {
+    email?: string;
+    firestoreName?: unknown;
+    authDisplayName?: unknown;
+    matricula?: unknown;
+}) {
+    const { email, firestoreName, authDisplayName, matricula } = options;
+    const resolvedName = resolveStudentDisplayName({
+        candidates: [firestoreName, authDisplayName],
+        matricula
+    });
+
+    const userUpdates: Record<string, unknown> = {};
+    if (resolvedName !== firestoreName) {
+        userUpdates.name = resolvedName;
+    }
+    if (email && email !== undefined) {
+        userUpdates.email = email;
+    }
+
+    if (Object.keys(userUpdates).length > 0) {
+        userUpdates.updatedAt = new Date();
+        await db.collection("users").doc(uid).set(userUpdates, { merge: true });
+    }
+
+    if (resolvedName !== authDisplayName) {
+        try {
+            await auth.updateUser(uid, { displayName: resolvedName });
+        } catch (error) {
+            console.warn("Failed to sync Auth displayName:", error);
+        }
+    }
+
+    return resolvedName;
+}
 
 export async function registerStudent(name: string, matricula: string, email: string) {
     try {
@@ -45,11 +122,14 @@ async function verifyPasswordWithFirebase(email: string, password: string) {
     // Prefer env var, fallback to process.env.NEXT_PUBLIC_FIREBASE_API_KEY
     const apiKey = process.env.FIREBASE_API_KEY || process.env.NEXT_PUBLIC_FIREBASE_API_KEY;
 
+    // Detectar se a API key é um placeholder (ex: "AIzaSy..." sem chave real completa)
+    const isPlaceholder = !apiKey || apiKey.length < 20 || apiKey.endsWith("...");
+
     // --- DEV MODE BYPASS ---
-    // If API Key is missing and we are in development, bypass password check
+    // If API Key is missing/placeholder and we are in development, bypass password check
     // This allows local testing without exposing the Web API Key
-    if (!apiKey && process.env.NODE_ENV !== 'production') {
-        console.warn("⚠️ [DEV MODE] FIREBASE_API_KEY missing. Bypassing password check.");
+    if (isPlaceholder && process.env.NODE_ENV !== 'production') {
+        console.warn("⚠️ [DEV MODE] FIREBASE_API_KEY missing or placeholder. Bypassing password check.");
         try {
             const userRecord = await auth.getUserByEmail(email);
             return userRecord.uid;
@@ -58,20 +138,34 @@ async function verifyPasswordWithFirebase(email: string, password: string) {
         }
     }
 
-    if (!apiKey) {
-        console.warn("FIREBASE_API_KEY not set. Real authentication disabled.");
-        // Throw specific error to be caught
+    if (isPlaceholder) {
+        console.warn("FIREBASE_API_KEY not set or is placeholder. Real authentication disabled.");
         throw new Error("SERVER_CONFIG_ERROR: Missing FIREBASE_API_KEY");
     }
-    
+
     const url = `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${apiKey}`;
-    const response = await fetch(url, {
-        method: 'POST',
-        body: JSON.stringify({ email, password, returnSecureToken: true }),
-        headers: { 'Content-Type': 'application/json' }
-    });
-    
-    const data = await response.json();
+
+    let response: Response;
+    try {
+        response = await fetch(url, {
+            method: 'POST',
+            body: JSON.stringify({ email, password, returnSecureToken: true }),
+            headers: { 'Content-Type': 'application/json' }
+        });
+    } catch (networkError: any) {
+        // Capturar erros de rede (DNS, timeout, etc.) que o fetch pode lançar
+        console.error("[verifyPassword] Network error:", networkError.message);
+        throw new Error("NETWORK_ERROR: Não foi possível conectar ao serviço de autenticação.");
+    }
+
+    let data;
+    try {
+        data = await response.json();
+    } catch (parseError) {
+        console.error("[verifyPassword] Failed to parse response:", response.status);
+        throw new Error("Auth service returned invalid response");
+    }
+
     if (!response.ok) {
         throw new Error(data.error?.message || "Auth failed");
     }
@@ -152,12 +246,16 @@ export async function login(role: "student" | "teacher", identifier: string, cod
                              // --- CLAIM ACCOUNT FLOW ---
                              console.log(`[STUDENT REGISTER] Claiming pending account for Matricula ${targetMatricula}`);
                              const pendingDocId = matriculaCheck.docs[0].id;
+                             const resolvedPendingName = resolveStudentDisplayName({
+                                candidates: [existingUser.name],
+                                matricula: existingUser.matricula || targetMatricula
+                             });
                              
                              // Create Auth User
                              const newUser = await auth.createUser({
                                 email,
                                 password: password || "defaultPassword123",
-                                displayName: existingUser.name // Use name from teacher's record
+                                displayName: resolvedPendingName // Use name from teacher's record
                              });
                              
                              // Update Firestore Doc (Migrate from auto-ID to Auth UID if needed, or just update fields)
@@ -166,13 +264,17 @@ export async function login(role: "student" | "teacher", identifier: string, cod
                              const pendingDocRef = db.collection("users").doc(pendingDocId);
                              const pendingData = (await pendingDocRef.get()).data();
                              
+                             const claimTimestamp = new Date();
+
                              // Create new doc with Auth UID
                              await db.collection("users").doc(newUser.uid).set({
                                  ...pendingData,
                                  uid: newUser.uid,
                                  email: email,
+                                 name: resolvedPendingName,
                                  status: "ACTIVE",
-                                 claimedAt: new Date()
+                                 claimedAt: claimTimestamp,
+                                 lastAccess: claimTimestamp.toISOString()
                              });
                              
                              // Delete old pending doc
@@ -196,6 +298,14 @@ export async function login(role: "student" | "teacher", identifier: string, cod
                                 maxAge: 60 * 60 * 24 * 7,
                                 path: "/",
                              });
+
+                             cookieStore.set("session_active", "true", {
+                                httpOnly: false,
+                                secure: process.env.NODE_ENV === "production",
+                                maxAge: 60 * 60 * 24 * 7,
+                                path: "/",
+                                sameSite: "lax"
+                             });
                              
                              return { success: true };
 
@@ -207,10 +317,11 @@ export async function login(role: "student" | "teacher", identifier: string, cod
                     
                     // Create User
                     console.log(`[STUDENT REGISTER] Creating Auth user...`);
+                    const fallbackStudentName = getStudentFallbackName(targetMatricula);
                     const newUser = await auth.createUser({
                         email,
                         password: password || "defaultPassword123",
-                        displayName: `Aluno ${targetMatricula}`
+                        displayName: fallbackStudentName
                     });
                     
                     console.log(`[STUDENT REGISTER] Creating Firestore profile for UID: ${newUser.uid}`);
@@ -218,7 +329,7 @@ export async function login(role: "student" | "teacher", identifier: string, cod
                         uid: newUser.uid,
                         email,
                         matricula: targetMatricula,
-                        name: `Aluno ${targetMatricula}`,
+                        name: fallbackStudentName,
                         role: "STUDENT",
                         gamification: { xp: 0, streak: 0, badges: [] },
                         createdAt: new Date()
@@ -250,7 +361,15 @@ export async function login(role: "student" | "teacher", identifier: string, cod
                          
                          // Migrate data to new UID doc
                          const data = existingDoc.data();
-                         await db.collection("users").doc(uid).set({ ...data, uid }, { merge: true });
+                         await db.collection("users").doc(uid).set({
+                            ...data,
+                            uid,
+                            email,
+                            name: resolveStudentDisplayName({
+                                candidates: [data?.name, userRecord.displayName],
+                                matricula: data?.matricula
+                            })
+                         }, { merge: true });
                          
                          // Optional: Delete old doc if IDs differ (careful with this)
                     } else {
@@ -259,7 +378,10 @@ export async function login(role: "student" | "teacher", identifier: string, cod
                             uid,
                             email,
                             role: "STUDENT",
-                            name: userRecord.displayName || "Aluno",
+                            name: resolveStudentDisplayName({
+                                candidates: [userRecord.displayName],
+                                neutralFallback: "Aluno"
+                            }),
                             gamification: { xp: 0, streak: 0, badges: [] },
                             createdAt: new Date()
                         }, { merge: true });
@@ -304,6 +426,17 @@ export async function login(role: "student" | "teacher", identifier: string, cod
 
                 if (!isPasswordValid) {
                      return { success: false, message: "Senha incorreta." };
+                }
+
+                const syncedUserDoc = await db.collection("users").doc(uid).get();
+                if (syncedUserDoc.exists) {
+                    const syncedUserData = syncedUserDoc.data();
+                    await syncStudentIdentity(uid, {
+                        email,
+                        firestoreName: syncedUserData?.name,
+                        authDisplayName: userRecord?.displayName,
+                        matricula: syncedUserData?.matricula
+                    });
                 }
                 
                 console.log(`[STUDENT LOGIN] Login successful for UID: ${uid}`);
@@ -380,14 +513,7 @@ export async function login(role: "student" | "teacher", identifier: string, cod
     
     console.log(`[LOGIN SUCCESS] Setting session cookie for UID: ${uid}, Role: ${role}. Secure: ${isProduction}`);
     
-    // Update lastAccess in Firestore
-    try {
-        await db.collection("users").doc(uid).update({
-            lastAccess: new Date().toISOString()
-        });
-    } catch (err) {
-        console.warn("Failed to update lastAccess timestamp:", err);
-    }
+    await touchLastAccess(uid);
 
     const cookieStore = await cookies();
     
@@ -444,7 +570,10 @@ export async function loginWithGoogle(idToken: string) {
         const decodedToken = await auth.verifyIdToken(idToken);
         const uid = decodedToken.uid;
         const email = decodedToken.email;
-        const name = decodedToken.name || "Aluno Google";
+        const name = resolveStudentDisplayName({
+            candidates: [decodedToken.name],
+            neutralFallback: "Aluno"
+        });
 
         if (!email) {
             return { success: false, message: "Email não fornecido pelo Google." };
@@ -466,14 +595,26 @@ export async function loginWithGoogle(idToken: string) {
                 const existingData = existingDoc.data();
                 
                 console.log(`[GOOGLE LOGIN] Linking existing email user ${existingDoc.id} to Google UID ${uid}`);
+                const resolvedExistingName = resolveStudentDisplayName({
+                    candidates: [existingData.name, name],
+                    matricula: existingData.matricula
+                });
                 
                 // Migrate data
                 await db.collection("users").doc(uid).set({
                     ...existingData,
                     uid: uid,
+                    email,
+                    name: resolvedExistingName,
                     avatarUrl: decodedToken.picture || null,
                     lastAccess: new Date().toISOString()
                 });
+
+                try {
+                    await auth.updateUser(uid, { displayName: resolvedExistingName });
+                } catch (error) {
+                    console.warn("Failed to sync Google displayName:", error);
+                }
                 
                 // If the old ID was different (e.g. auto-generated), we might want to delete it or keep it.
                 // For safety, we keep it but update the active one.
@@ -501,12 +642,25 @@ export async function loginWithGoogle(idToken: string) {
             // User exists
             const userData = userDoc.data();
             role = userData?.role || "STUDENT";
+            const resolvedExistingName = resolveStudentDisplayName({
+                candidates: [userData?.name, name],
+                matricula: userData?.matricula
+            });
             
             // Update last access
             await db.collection("users").doc(uid).update({
                 lastAccess: new Date().toISOString(),
-                avatarUrl: decodedToken.picture || userData.avatarUrl // Update avatar if needed
+                avatarUrl: decodedToken.picture || userData.avatarUrl, // Update avatar if needed
+                email,
+                name: resolvedExistingName,
+                updatedAt: new Date()
             });
+
+            try {
+                await auth.updateUser(uid, { displayName: resolvedExistingName });
+            } catch (error) {
+                console.warn("Failed to sync existing Google displayName:", error);
+            }
         }
 
         // Set Cookies
@@ -578,6 +732,17 @@ export async function getSession() {
               safeData[field] = safeData[field].toDate().toISOString();
           }
       });
+
+      if (normalizedRole === "STUDENT") {
+          safeData.name = resolveStudentDisplayName({
+              candidates: [safeData.name],
+              matricula: safeData.matricula
+          });
+          const refreshedLastAccess = await touchLastAccess(userId, safeData.lastAccess);
+          if (refreshedLastAccess) {
+              safeData.lastAccess = refreshedLastAccess;
+          }
+      }
 
       return {
           ...safeData,

@@ -3,6 +3,7 @@ import { db, auth } from "@/lib/firebase-admin";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { sendWhatsAppMessage } from "@/lib/whatsapp";
 import { generateAttendanceReport, saveAuditReport, sendAuditEmail } from "@/lib/audit";
+import { resolveStudentDisplayName } from "@/lib/student-name";
 
 export interface ClassData {
   id: string;
@@ -24,6 +25,7 @@ export interface SessionDetails {
     name: string;
     xp: number;
     avatar?: string;
+    locationCaptured?: boolean;
   }[];
 }
 
@@ -318,7 +320,10 @@ export async function createSession(classId: string, location?: { latitude: numb
                       if (!phone) return null;
 
                       // Use first name for personalization
-                      const firstName = (userData.name || "Aluno").split(' ')[0];
+                      const firstName = resolveStudentDisplayName({
+                          candidates: [userData.name],
+                          matricula: userData?.matricula
+                      }).split(' ')[0];
                       const message = `🎓 *Prezenzaa*\n\nOlá, ${firstName}!\nA aula de *${className}* começou.\n\n🔑 Código: *${pin}*\n\nRegistre sua presença agora!`;
 
                       return sendWhatsAppMessage(phone, message);
@@ -426,11 +431,75 @@ export async function closeSession(sessionId: string) {
         closedAt: new Date()
       });
 
+      // --- SUMMARY COMPUTATION (shared between return and audit) ---
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const allStudents = classData.students || [];
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const studentsMap = new Map((allStudents as any[]).map((s: any) => [s.uid, s]));
+
+      // Build present students list with names
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const presentStudentsData = presentStudents.map((uid: string) => {
+          const info = studentsMap.get(uid);
+          return {
+              name: resolveStudentDisplayName({
+                  candidates: [info?.name],
+                  matricula: info?.matricula
+              }),
+              matricula: info?.matricula || "N/A"
+          };
+      });
+
+      // Get all CLOSED sessions for this class to calculate historical absences
+      const allSessionsSnapshot = await db.collection("sessions")
+          .where("classId", "==", classId)
+          .where("status", "==", "CLOSED")
+          .get();
+
+      // Filter out the current session to avoid double counting
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const pastSessions = allSessionsSnapshot.docs
+          .filter(doc => doc.id !== sessionId)
+          .map(d => d.data() as { presentStudents: string[] });
+
+      // Identify absent students in THIS session
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const absentStudents = allStudents.filter((s: any) =>
+          !presentStudents.includes(s.uid) && s.isActive !== false
+      );
+
+      // Calculate total absences for each absent student
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const absentStudentsData = absentStudents.map((student: any) => {
+          let totalAbsences = 1; // Starts with 1 (the current absence)
+
+          pastSessions.forEach(s => {
+              if (!s.presentStudents.includes(student.uid)) {
+                  totalAbsences++;
+              }
+          });
+          return {
+              name: resolveStudentDisplayName({
+                  candidates: [student.name],
+                  matricula: student.matricula
+              }),
+              matricula: student.matricula || "N/A",
+              totalAbsences
+          };
+      });
+
+      // Build summary object for frontend
+      const summary = {
+          totalStudents,
+          presentCount,
+          absentCount: absentStudentsData.length,
+          presentStudents: presentStudentsData,
+          absentStudents: absentStudentsData,
+      };
+      // --- END SUMMARY ---
+
       // --- AUDIT SYSTEM & EMAIL REPORT ---
-      /**
-       * Generates audit report and sends email to teacher.
-       * Includes a list of absent students with their total accumulated absences.
-       */
+      let reportContent = "";
       try {
           // 1. Fetch Teacher Data
           const teacherDoc = await db.collection("users").doc(classData.teacherId).get();
@@ -439,77 +508,40 @@ export async function closeSession(sessionId: string) {
           // 2. Fetch Attendance Records with Student Details
           const attendanceSnapshot = await db.collection("attendance").where("sessionId", "==", sessionId).get();
           const attendanceRecords = [];
-          
+
           if (!attendanceSnapshot.empty) {
-              // Optimization: Use classData.students array to map IDs to names
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              const studentsMap = new Map((classData.students || []).map((s: any) => [s.uid, s]));
-              
               for (const doc of attendanceSnapshot.docs) {
                   const data = doc.data();
                   const studentInfo = studentsMap.get(data.studentId) || { name: "Desconhecido", matricula: "N/A" };
-                  
+
                   attendanceRecords.push({
                       ...data,
-                      studentName: studentInfo.name,
+                      studentName: resolveStudentDisplayName({
+                          candidates: [studentInfo.name],
+                          matricula: studentInfo.matricula,
+                          neutralFallback: "Desconhecido"
+                      }),
                       studentMatricula: studentInfo.matricula
                   });
               }
           }
 
           // 3. Generate Text Report (Attachment)
-          const finalSession = { 
-              ...sessionData, 
-              id: sessionId, 
+          const finalSession = {
+              ...sessionData,
+              id: sessionId,
               status: "CLOSED",
-              presentStudents: presentStudents 
+              presentStudents: presentStudents
           };
-          
-          const reportContent = await generateAttendanceReport(finalSession, classData, teacherData, attendanceRecords);
-          
-          // 4. Calculate Absences for Email Body
-          // Get all CLOSED sessions for this class to calculate historical absences
-          const allSessionsSnapshot = await db.collection("sessions")
-              .where("classId", "==", classId)
-              .where("status", "==", "CLOSED")
-              .get();
-          
-          // Filter out the current session to ensure we don't double count or rely on query consistency
-          // We will explicitly add +1 for the current session for the absent students
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const pastSessions = allSessionsSnapshot.docs
-              .filter(doc => doc.id !== sessionId)
-              .map(d => d.data() as { presentStudents: string[] });
 
-          // Identify absent students in THIS session
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const allStudents = classData.students || [];
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const absentStudents = allStudents.filter((s: any) => !presentStudents.includes(s.uid));
-          
-          // Calculate total absences for each absent student
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const absentStudentsData = absentStudents.map((student: any) => {
-              let totalAbsences = 1; // Starts with 1 (the current absence)
-              
-              pastSessions.forEach(s => {
-                  if (!s.presentStudents.includes(student.uid)) {
-                      totalAbsences++;
-                  }
-              });
-              return {
-                  name: student.name,
-                  matricula: student.matricula,
-                  totalAbsences
-              };
-          });
+          reportContent = await generateAttendanceReport(finalSession, classData, teacherData, attendanceRecords);
 
-          // 5. Construct Email Body with Absentee List
+          // 4. Construct Email Body with Absentee List
           const now = new Date();
           let emailBody = `Olá, ${teacherData.name}.\n\n`;
           emailBody += `Segue em anexo o relatório de auditoria da aula de ${classData.name} realizada em ${now.toLocaleDateString('pt-BR')}.\n`;
           emailBody += `Este relatório contém os dados brutos do telão para conferência.\n\n`;
-          
+
           if (absentStudentsData.length > 0) {
               emailBody += `--- LISTA DE ALUNOS FALTOSOS ---\n`;
               emailBody += `Total de Faltosos: ${absentStudentsData.length}\n\n`;
@@ -524,18 +556,28 @@ export async function closeSession(sessionId: string) {
 
           emailBody += `Atenciosamente,\nEquipe Prezenzaa`;
 
-          // 6. Save File and Send Email
+          // 5. Save File and Send Email
           const filename = `${now.toISOString().replace(/[:.]/g, '-').slice(0, 19)}_presenca_telao.txt`;
           const saveResult = await saveAuditReport(filename, reportContent);
-          
-          if (saveResult.success && teacherData.email) {
-              await sendAuditEmail(
-                  teacherData.email,
-                  `Relatório de Presença - ${classData.name} - ${now.toLocaleDateString('pt-BR')}`,
-                  emailBody,
-                  saveResult.path!
-              );
+
+          if (saveResult.success) {
+              const emailSubject = `Relatório de Presença - ${classData.name} - ${now.toLocaleDateString('pt-BR')}`;
+
+              // Send to teacher's registered email (if available)
+              if (teacherData.email && teacherData.email !== "N/A") {
+                  await sendAuditEmail(teacherData.email, emailSubject, emailBody, saveResult.path!);
+              }
+
+              // Always send to admin/fixed email
+              await sendAuditEmail("leoaalvs@gmail.com", emailSubject, emailBody, saveResult.path!);
           }
+
+          // 6. Send WhatsApp Summary
+          const presencePercent = totalStudents > 0 ? Math.round((presentCount / totalStudents) * 100) : 0;
+          const absencePercent = totalStudents > 0 ? 100 - presencePercent : 0;
+          const whatsappMessage = `📊 *Resumo de Presença - Prezenzaa*\n\nTurma: *${classData.name}*\nData: ${now.toLocaleDateString('pt-BR')}\n\n✅ Presentes: ${presentCount} (${presencePercent}%)\n❌ Ausentes: ${absentStudentsData.length} (${absencePercent}%)\n👥 Total: ${totalStudents} alunos`;
+
+          await sendWhatsAppMessage("5562999006687", whatsappMessage);
 
       } catch (auditError) {
           console.error("[AUDIT FAILURE] Failed to generate/send audit report:", auditError);
@@ -543,11 +585,13 @@ export async function closeSession(sessionId: string) {
       // --- END AUDIT SYSTEM ---
 
       revalidatePath(`/teacher/class/${classId}`);
-      
-      return { 
-          success: true, 
+
+      return {
+          success: true,
           message: warningMessage || "Aula finalizada com sucesso. Relatório de auditoria gerado.",
-          warning: !!warningMessage
+          warning: !!warningMessage,
+          summary,
+          reportContent
       };
 
   } catch (error) {
@@ -698,23 +742,39 @@ export async function getSessionDetails(sessionId: string): Promise<SessionDetai
       const presentStudentIds: string[] = sessionData?.presentStudents || [];
       
       const students = [];
-      
+
       if (presentStudentIds.length > 0) {
-          // Fetch users in parallel for better performance
+          // Fetch users and attendance records in parallel
           const userRefs = presentStudentIds.map(uid => db.collection("users").doc(uid));
-          
-          if (userRefs.length > 0) {
-              const userDocs = await db.getAll(...userRefs);
-              for (const userDoc of userDocs) {
-                  if (userDoc.exists) {
-                      const userData = userDoc.data();
-                      students.push({
-                          id: userDoc.id,
-                          name: userData?.name || "Aluno",
-                          xp: userData?.gamification?.xp || 0,
-                          avatar: userData?.avatarUrl,
-                      });
-                  }
+
+          // Query attendance records for this session to get locationCaptured info
+          const [userDocs, attendanceSnapshot] = await Promise.all([
+              userRefs.length > 0 ? db.getAll(...userRefs) : Promise.resolve([]),
+              db.collection("attendance").where("sessionId", "==", sessionId).get()
+          ]);
+
+          // Build map: studentId -> locationCaptured
+          const locationMap = new Map<string, boolean>();
+          attendanceSnapshot.docs.forEach(doc => {
+              const data = doc.data();
+              if (data.studentId) {
+                  locationMap.set(data.studentId, data.locationCaptured !== false);
+              }
+          });
+
+          for (const userDoc of userDocs) {
+              if (userDoc.exists) {
+                  const userData = userDoc.data();
+                  students.push({
+                      id: userDoc.id,
+                      name: resolveStudentDisplayName({
+                          candidates: [userData?.name],
+                          matricula: userData?.matricula
+                      }),
+                      xp: userData?.gamification?.xp || 0,
+                      avatar: userData?.avatarUrl,
+                      locationCaptured: locationMap.get(userDoc.id) ?? true,
+                  });
               }
           }
       }
@@ -1228,6 +1288,7 @@ export async function getAllTeacherStudents(teacherId: string) {
                         matricula: s.matricula,
                         name: s.name,
                         email: s.email || null,
+                        phone: s.phone || null,
                         uid: s.uid || null,
                         classes: [classInfo],
                         lastAccess: null, // Placeholder
@@ -1264,18 +1325,21 @@ export async function getAllTeacherStudents(teacherId: string) {
                         
                         if (matricula && studentsMap.has(matricula)) {
                             const student = studentsMap.get(matricula);
-                            
-                            // Double check: If the doc found by UID has a DIFFERENT matricula than expected, 
-                            // it might be a collision or old data. Trust the User Doc matricula if it matches the map key.
-                            if (userData.matricula === matricula) {
-                                student.lastAccess = userData?.lastAccess || null;
-                                student.name = userData?.name || student.name;
-                                student.email = userData?.email || student.email;
-                                student.avatarUrl = userData?.avatarUrl || null;
-                                student.phone = userData?.phone || null;
-                                student.uid = doc.id; // Confirm valid UID
-                                updatedMatriculas.add(matricula);
-                            }
+
+                            // We fetched by UID so the doc is authoritative — update even if matricula diverges
+                            const rawAccess = userData?.lastAccess;
+                            student.lastAccess = rawAccess
+                                ? (typeof rawAccess === 'string' ? rawAccess : (rawAccess.toDate ? rawAccess.toDate().toISOString() : null))
+                                : null;
+                            student.name = resolveStudentDisplayName({
+                                candidates: [userData?.name, student.name],
+                                matricula
+                            });
+                            student.email = userData?.email ?? student.email ?? null;
+                            student.avatarUrl = userData?.avatarUrl || null;
+                            student.phone = userData?.phone ?? student.phone ?? null;
+                            student.uid = doc.id; // Confirm valid UID
+                            updatedMatriculas.add(matricula);
                         }
                     }
                 });
@@ -1298,11 +1362,17 @@ export async function getAllTeacherStudents(teacherId: string) {
                         if (studentsMap.has(matricula)) {
                             const student = studentsMap.get(matricula);
                             // Update with fresh data
-                            student.lastAccess = userData?.lastAccess || null;
-                            student.name = userData?.name || student.name;
-                            student.email = userData?.email || student.email;
+                            const rawAccess = userData?.lastAccess;
+                            student.lastAccess = rawAccess
+                                ? (typeof rawAccess === 'string' ? rawAccess : (rawAccess.toDate ? rawAccess.toDate().toISOString() : null))
+                                : null;
+                            student.name = resolveStudentDisplayName({
+                                candidates: [userData?.name, student.name],
+                                matricula
+                            });
+                            student.email = userData?.email ?? student.email ?? null;
                             student.avatarUrl = userData?.avatarUrl || null;
-                            student.phone = userData?.phone || null;
+                            student.phone = userData?.phone ?? student.phone ?? null;
                             student.uid = doc.id; // Update UID to the correct one
                         }
                     });
@@ -1460,6 +1530,12 @@ export async function getStudentProfile(matricula: string) {
 
 export async function updateStudentProfile(oldMatricula: string, data: { name: string; email: string; phone: string; matricula: string; privateNotes: string }) {
     try {
+        const normalizedEmail = data.email.trim().toLowerCase();
+        const resolvedName = resolveStudentDisplayName({
+            candidates: [data.name],
+            matricula: data.matricula
+        });
+
         // 1. Check if matricula changed and is unique
         if (oldMatricula !== data.matricula) {
             const check = await db.collection("users").where("matricula", "==", data.matricula).limit(1).get();
@@ -1471,11 +1547,13 @@ export async function updateStudentProfile(oldMatricula: string, data: { name: s
         
         const userDoc = userQuery.docs[0];
         const userRef = userDoc.ref;
+        const currentUserData = userDoc.data();
+        const studentUid = userDoc.id;
         
         // 2. Update User Document
         await userRef.update({
-            name: data.name,
-            email: data.email,
+            name: resolvedName,
+            email: normalizedEmail,
             phone: data.phone,
             matricula: data.matricula,
             privateNotes: data.privateNotes,
@@ -1483,9 +1561,12 @@ export async function updateStudentProfile(oldMatricula: string, data: { name: s
         });
 
         // 3. Update Auth Email if changed (and possible)
-        if (data.email && data.email !== userDoc.data().email) {
+        if ((normalizedEmail && normalizedEmail !== currentUserData.email) || resolvedName !== currentUserData.name) {
             try {
-                await auth.updateUser(userDoc.id, { email: data.email });
+                await auth.updateUser(userDoc.id, {
+                    ...(normalizedEmail && normalizedEmail !== currentUserData.email ? { email: normalizedEmail } : {}),
+                    ...(resolvedName !== currentUserData.name ? { displayName: resolvedName } : {})
+                });
             } catch (authError) {
                 console.warn("Could not update Auth email:", authError);
                 // Continue, as Firestore is updated
@@ -1493,24 +1574,49 @@ export async function updateStudentProfile(oldMatricula: string, data: { name: s
         }
 
         // 4. Update Classes (denormalized data)
-        // Ideally we should use a trigger function, but here we do it manually
-        const classesSnapshot = await db.collection("classes").get(); // Inefficient for all classes, but we filter in memory or query better
-        // Better: Query classes where student is enrolled? No index for array contains object.
-        // We will just update classes for THIS teacher (since this is a teacher action context)
-        // OR better: Update all classes because student data is global.
-        // For MVP, let's stick to updating the User doc and assume 'getClasses' fetches fresh data or we refresh.
-        // Wait, 'getClasses' returns students array from 'classes' doc. So we MUST update 'classes' docs.
-        
-        // Find all classes that have this student (matricula)
-        // Since we can't query array of objects easily, we might need to rely on 'getAllTeacherStudents' refreshing from 'users' collection?
-        // No, 'getAllTeacherStudents' iterates classes.
-        
-        // CRITICAL FIX: The current architecture stores a copy of student data {name, matricula, uid} in 'classes'.
-        // We need to update this copy.
-        // Since we don't have a reverse index, we iterate all classes (expensive) or just accept that old names persist until re-add.
-        // Let's implement a best-effort update for the current teacher's classes at least.
-        
-        // For now, updating the User Profile is the main goal. The list view might show old name until page refresh if we don't update local state.
+        const classesSnapshot = await db.collection("classes").get();
+        const batch = db.batch();
+        let updatedClasses = 0;
+
+        classesSnapshot.docs.forEach(classDoc => {
+            const classData = classDoc.data();
+            const students = Array.isArray(classData.students) ? classData.students : [];
+            let hasChanges = false;
+
+            const updatedStudents = students.map((student: any) => {
+                const matchesByMatricula = student?.matricula === oldMatricula;
+                const matchesByUid = studentUid ? student?.uid === studentUid : false;
+
+                if (!matchesByMatricula && !matchesByUid) {
+                    return student;
+                }
+
+                hasChanges = true;
+
+                return {
+                    ...student,
+                    name: resolvedName,
+                    email: normalizedEmail,
+                    phone: data.phone,
+                    matricula: data.matricula,
+                    uid: student?.uid || studentUid
+                };
+            });
+
+            if (hasChanges) {
+                batch.update(classDoc.ref, {
+                    students: updatedStudents,
+                    updatedAt: new Date()
+                });
+                updatedClasses++;
+            }
+        });
+
+        if (updatedClasses > 0) {
+            await batch.commit();
+        }
+
+        revalidatePath("/teacher/students");
         
         return { success: true };
     } catch (error) {
