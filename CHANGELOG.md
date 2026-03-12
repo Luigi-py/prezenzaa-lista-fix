@@ -1,4 +1,11 @@
 # Changelog
+## [1.1.4] - 2026-03-12
+
+### Changed
+- Release de manutenção e estabilidade.
+- Atualização de documentação e scripts de CI/CD.
+- Consolidação das correções de integridade de presença. 
+
 
 ## [1.1.3] - 2026-03-11
 

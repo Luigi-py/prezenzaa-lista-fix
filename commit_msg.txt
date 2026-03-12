@@ -1,10 +1,5 @@
-feat: Implement enhanced teacher reporting and system architecture
+chore: Release v1.1.4
 
-- Updated 'closeSession' in src/actions/teacher.ts to include a detailed email report.
-- Added 'total accumulated absences' calculation for absent students in the email report.
-- Implemented robust fallback logic for fetching student data in teacher views.
-- Added comprehensive JSDoc comments to src/actions/teacher.ts and src/lib/audit.ts.
-- Created 'arquitetura.md' detailing system components, data flow, and tech stack.
-- Added ThemeProvider and ImageCropper components.
-- Bumped version to 1.0.1-2026.3.
-- Refactored various API routes for consistency.
+- Bump version to 1.1.4.
+- Update CHANGELOG.md.
+- Maintenance release to consolidate attendance fixes.
