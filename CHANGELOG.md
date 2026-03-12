@@ -1,4 +1,11 @@
 # Changelog
+## [1.2.8] - 2026-03-12
+
+### Changed
+- Release consolidado v1.2.8.
+- Atualizações de segurança e estabilidade.
+- Sincronização de deploy em produção.
+
 ## [1.1.7] - 2026-03-12
 
 ### Changed
