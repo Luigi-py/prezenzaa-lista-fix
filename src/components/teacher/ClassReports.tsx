@@ -42,10 +42,21 @@ export default function ClassReports({ classId }: ClassReportsProps) {
         try {
             const res = await fetch(`/api/v1/classes/${classId}/reports?period=${period}`);
             const json = await res.json();
+            
+            // Verificar se há avisos na resposta
+            if (json.warnings && json.warnings.length > 0) {
+                console.warn("⚠️ Avisos do servidor:", json.warnings);
+                // Mostrar aviso visual se necessário
+                if (json.warnings.some((w: string) => w.includes("nenhum registro de presença"))) {
+                    alert("⚠️ Atenção: Sessões fechadas detectadas mas nenhum registro de presença encontrado. Verifique o sistema de registro.");
+                }
+            }
+            
             setData(json);
             setActivities(json.activities || []);
         } catch (error) {
             console.error("Error fetching report data:", error);
+            alert("Erro ao carregar dados do relatório. Verifique sua conexão e tente novamente.");
         } finally {
             setLoading(false);
         }
@@ -211,7 +222,41 @@ export default function ClassReports({ classId }: ClassReportsProps) {
     };
 
     if (loading && !data) return <div className="p-8 text-center">Carregando relatórios...</div>;
-    if (!data) return <div className="p-8 text-center text-red-500">Erro ao carregar dados.</div>;
+    
+    if (!data) return (
+        <div className="p-8 text-center">
+            <div className="bg-red-50 border border-red-200 rounded-lg p-6 max-w-md mx-auto">
+                <div className="text-red-600 mb-2">
+                    <BarChart2 className="w-12 h-12 mx-auto" />
+                </div>
+                <h3 className="text-lg font-semibold text-red-800 mb-2">Erro ao Carregar Dados</h3>
+                <p className="text-red-600 mb-4">Não foi possível carregar os dados do relatório. Tente novamente.</p>
+                <Button onClick={fetchReportData} variant="outline">
+                    Tentar Novamente
+                </Button>
+            </div>
+        </div>
+    );
+    
+    // Estado vazio - nenhuma sessão ou dados
+    if (!data.studentStats || data.studentStats.length === 0) {
+        return (
+            <div className="p-8 text-center">
+                <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-6 max-w-md mx-auto">
+                    <div className="text-yellow-600 mb-2">
+                        <BarChart2 className="w-12 h-12 mx-auto" />
+                    </div>
+                    <h3 className="text-lg font-semibold text-yellow-800 mb-2">Nenhum Dado Disponível</h3>
+                    <p className="text-yellow-600 mb-4">
+                        {data.warnings?.[0] || "Não há sessões ou dados de presença registrados para esta turma ainda."}
+                    </p>
+                    <Button onClick={fetchReportData} variant="outline">
+                        Atualizar
+                    </Button>
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div className="space-y-6">
@@ -310,9 +355,16 @@ export default function ClassReports({ classId }: ClassReportsProps) {
                                 <tbody className="divide-y divide-gray-100">
                                     {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
                                     {(data.studentStats || []).map((s: any, i: number) => (
-                                        <tr key={i} className="hover:bg-gray-50">
+                                        <tr key={i} className={`hover:bg-gray-50 ${s.isActive === false ? 'bg-gray-50 opacity-60' : ''}`}>
                                             <td className="px-6 py-3 font-medium">
-                                                {s.name}
+                                                <div className="flex items-center gap-2">
+                                                    {s.name}
+                                                    {s.isActive === false && (
+                                                        <span className="text-[10px] uppercase font-bold bg-gray-200 text-gray-500 px-2 py-0.5 rounded-full">
+                                                            Inativo
+                                                        </span>
+                                                    )}
+                                                </div>
                                                 <span className="block text-xs text-gray-400 font-normal">{s.matricula}</span>
                                             </td>
                                             <td className="px-6 py-3 text-center">{s.present}</td>

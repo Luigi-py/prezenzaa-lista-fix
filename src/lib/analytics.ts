@@ -18,6 +18,7 @@ export interface StudentStat {
     percentage: number; // Based on occurred sessions
     projectedPercentage: number; // Based on configured total
     status: "ok" | "warning" | "critical";
+    isActive?: boolean; // New field for Soft Delete status
     history?: {
         sessionId: string;
         date: string;
@@ -106,6 +107,7 @@ export class AnalyticsService {
                 uid: student.uid,
                 name: student.name,
                 matricula: student.matricula,
+                isActive: student.isActive !== false, // Default to true if undefined
                 present: presentCount,
                 absent: absences,
                 totalSessions: totalSessionsOccurred,
@@ -130,6 +132,92 @@ export class AnalyticsService {
                 totalClassesConfigured
             }
         };
+    }
+
+    /**
+     * Sincroniza os registros da coleção 'attendance' com base nos dados da coleção 'sessions'.
+     * Útil para corrigir inconsistências ou preencher dados faltantes.
+     */
+    static async syncAttendanceForClass(classId: string, sessions: SessionData[]): Promise<void> {
+        // Filtrar apenas sessões fechadas
+        const closedSessions = sessions.filter(s => s.status === "CLOSED");
+        if (closedSessions.length === 0) return;
+
+        try {
+            console.log(`[SYNC] Verificando sincronização para ${closedSessions.length} sessões fechadas...`);
+            
+            // Buscar todas as sessões fechadas para verificar se já existem registros
+            // Isso evita criar duplicatas
+            const sessionIds = closedSessions.map(s => s.id);
+            
+            // Buscar registros existentes em 'attendance' para essas sessões
+            // Dividir em lotes de 10 para consulta 'in'
+            const existingAttendanceMap = new Map<string, Set<string>>(); // sessionId -> Set<studentId>
+            
+            for (let i = 0; i < sessionIds.length; i += 10) {
+                const batchIds = sessionIds.slice(i, i + 10);
+                if (batchIds.length === 0) continue;
+                
+                const snapshot = await db.collection("attendance")
+                    .where("sessionId", "in", batchIds)
+                    .get();
+                
+                snapshot.docs.forEach(doc => {
+                    const data = doc.data();
+                    if (!existingAttendanceMap.has(data.sessionId)) {
+                        existingAttendanceMap.set(data.sessionId, new Set());
+                    }
+                    existingAttendanceMap.get(data.sessionId)?.add(data.studentId);
+                });
+            }
+
+            // Preparar operações de escrita
+            let batch = db.batch();
+            let operationCount = 0;
+            const MAX_BATCH_SIZE = 400; // Limite de segurança
+
+            for (const session of closedSessions) {
+                const existingStudents = existingAttendanceMap.get(session.id) || new Set();
+                
+                // Adicionar registros de presença faltantes
+                if (session.presentStudents && Array.isArray(session.presentStudents)) {
+                    for (const studentId of session.presentStudents) {
+                        if (!existingStudents.has(studentId)) {
+                            const ref = db.collection("attendance").doc();
+                            batch.set(ref, {
+                                classId,
+                                sessionId: session.id,
+                                studentId,
+                                status: "present",
+                                date: session.date, // Data da sessão
+                                createdAt: new Date(),
+                                synced: true
+                            });
+                            operationCount++;
+                            
+                            // Se atingir limite, comitar e iniciar novo batch
+                            if (operationCount >= MAX_BATCH_SIZE) {
+                                await batch.commit();
+                                console.log(`[SYNC] Batch intermediário comitado (${operationCount} ops)`);
+                                batch = db.batch();
+                                operationCount = 0;
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Comitar operações restantes
+            if (operationCount > 0) {
+                await batch.commit();
+                console.log(`[SYNC] Sincronização concluída: ${operationCount} novos registros criados.`);
+            } else {
+                console.log(`[SYNC] Nenhuma sincronização necessária (dados já consistentes).`);
+            }
+            
+        } catch (error) {
+            console.error(`[SYNC] Erro ao sincronizar presenças:`, error);
+        }
     }
 
     /**

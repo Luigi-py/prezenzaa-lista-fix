@@ -1,0 +1,16 @@
+# Changelog
+
+## [1.1.3] - 2026-03-11
+
+### Added
+- Sistema de "Soft Delete" para alunos: Agora, ao remover um aluno da turma, ele é marcado como "Inativo" em vez de ser excluído permanentemente, preservando o histórico de frequência.
+- Indicador visual "Inativo" na lista de frequência para alunos removidos.
+- Reativação automática de alunos inativos ao importá-los novamente via CSV ou manualmente.
+
+### Fixed
+- Correção crítica na função `recalculateSession`: Agora ela preserva dados existentes na sessão se a coleção de auditoria estiver vazia, prevenindo perda de dados em caso de dessincronização.
+- Correção na lógica de restauração de sessões canceladas: Sessões marcadas indevidamente como `CANCELLED` são restauradas para `CLOSED` se tiverem dados de presença recuperáveis.
+- Melhoria na robustez do cálculo de estatísticas (`AnalyticsService`) para garantir que todos os alunos matriculados sejam contabilizados, mesmo se houver falhas parciais de dados.
+
+### Changed
+- Atualização de dependências e scripts de validação.

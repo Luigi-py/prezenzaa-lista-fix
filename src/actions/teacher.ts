@@ -569,31 +569,75 @@ export async function recalculateSession(sessionId: string) {
         const sessionDoc = await sessionRef.get();
         if (!sessionDoc.exists) throw new Error("Sessão não encontrada.");
 
-        const currentStatus = sessionDoc.data()?.status || "CLOSED";
+        const sessionData = sessionDoc.data();
+        const currentStatus = sessionData?.status || "CLOSED";
+        const currentPresentStudents = sessionData?.presentStudents || [];
 
         // Fetch all attendance records
         const attendanceSnapshot = await db.collection("attendance").where("sessionId", "==", sessionId).get();
-        const studentIds = [...new Set(attendanceSnapshot.docs.map(doc => doc.data().studentId))].filter(Boolean);
+        const attendanceStudentIds = [...new Set(attendanceSnapshot.docs.map(doc => doc.data().studentId))].filter(Boolean);
         
-        if (studentIds.length > 0) {
-            await sessionRef.update({
-                presentStudents: studentIds,
-                // Only recover status if it was invalid/cancelled but we found data. 
-                // Preserve OPEN status to avoid closing active classes.
-                status: (currentStatus === "CANCELLED" || currentStatus === "VOID") ? "CLOSED" : currentStatus,
-                updatedAt: new Date(),
-                note: "Recalculada manualmente."
-            });
-            revalidatePath("/teacher");
-            return { success: true, message: `Sessão atualizada com ${studentIds.length} presenças.` };
+        // Lógica de Fusão Inteligente:
+        // Se temos dados em 'attendance', usamos eles (fonte confiável de auditoria).
+        // Se 'attendance' está vazio, mas 'sessions' tem dados, preservamos 'sessions' e sincronizamos 'attendance' (Auto-Healing).
+        
+        let finalStudentIds = [];
+        let needsSyncToAttendance = false;
+
+        if (attendanceStudentIds.length > 0) {
+            finalStudentIds = attendanceStudentIds;
+        } else if (currentPresentStudents.length > 0) {
+            // Caso crítico: Dados existem na sessão mas sumiram de attendance. Preservar!
+            console.warn(`[Recalculate] Session ${sessionId} has students but attendance collection is empty. Preserving session data.`);
+            finalStudentIds = currentPresentStudents;
+            needsSyncToAttendance = true;
         } else {
-             // If empty, update list to empty. 
-             // Do not auto-cancel OPEN sessions (they might just have started).
+            finalStudentIds = [];
+        }
+
+        if (finalStudentIds.length > 0) {
+            // Se recuperamos alunos, garantir que status não seja CANCELLED
+            const newStatus = (currentStatus === "CANCELLED" || currentStatus === "VOID") ? "CLOSED" : currentStatus;
+            
+            await sessionRef.update({
+                presentStudents: finalStudentIds,
+                status: newStatus,
+                updatedAt: new Date(),
+                note: "Recalculada e recuperada manualmente."
+            });
+
+            // Se necessário, popular attendance agora
+            if (needsSyncToAttendance) {
+                const batch = db.batch();
+                const classId = sessionData?.classId;
+                const sessionDate = sessionData?.createdAt || new Date();
+                
+                finalStudentIds.forEach((studentId: string) => {
+                    const ref = db.collection("attendance").doc();
+                    batch.set(ref, {
+                        classId,
+                        sessionId,
+                        studentId,
+                        status: "present",
+                        date: sessionDate,
+                        createdAt: new Date(),
+                        synced: true,
+                        recovered: true
+                    });
+                });
+                await batch.commit();
+            }
+
+            revalidatePath("/teacher");
+            return { success: true, message: `Sessão atualizada/recuperada com ${finalStudentIds.length} presenças.` };
+        } else {
+             // Se realmente vazio em ambos, mantém vazio.
+             // NÃO cancelar se estiver OPEN.
              await sessionRef.update({
                  presentStudents: [],
                  updatedAt: new Date()
              });
-             return { success: true, message: "Nenhuma presença encontrada. Lista atualizada." };
+             return { success: true, message: "Nenhuma presença encontrada em nenhum registro. Lista atualizada." };
         }
     } catch (error) {
         console.error("Error recalculating session:", error);
@@ -782,11 +826,23 @@ export async function importStudentsFromCSV(classId: string, students: { matricu
                     classStudents.push({
                         uid,
                         matricula: student.matricula,
-                        name: student.name
+                        name: student.name,
+                        isActive: true, // Default active status
+                        joinedAt: new Date().toISOString()
                     });
                     results.push(`Added ${student.name}`);
                   } else {
-                    results.push(`Skipped ${student.name} (Already in class)`);
+                    // Check if inactive and reactivate
+                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                    const existingIndex = classStudents.findIndex((s: any) => s.matricula === student.matricula);
+                    if (existingIndex !== -1 && classStudents[existingIndex].isActive === false) {
+                        classStudents[existingIndex].isActive = true;
+                        classStudents[existingIndex].name = student.name; // Update name
+                        delete classStudents[existingIndex].removedAt;
+                        results.push(`Reactivated ${student.name}`);
+                    } else {
+                        results.push(`Skipped ${student.name} (Already in class)`);
+                    }
                   }
               }
 
@@ -855,10 +911,10 @@ export async function getClassAnalytics(classId: string) {
             ...doc.data()
         }));
 
-        const validSessions = sessions.filter((s: any) => s.status !== "CANCELLED" && s.status !== "VOID");
-        const totalSessions = validSessions.length; // Only count valid sessions for stats
-
-        if (sessions.length === 0) {
+        const classDoc = await db.collection("classes").doc(classId).get();
+        const totalStudents = classDoc.data()?.students?.length || 0; // Get actual student count
+        
+        if (sessions.length === 0 || totalStudents === 0) {
              return {
                 attendanceRate: 0,
                 totalSessions: 0,
@@ -868,17 +924,18 @@ export async function getClassAnalytics(classId: string) {
             };
         }
 
-        const classDoc = await db.collection("classes").doc(classId).get();
-        const totalStudents = classDoc.data()?.students?.length || 1; // Avoid division by zero
+        // Only count valid sessions for attendance calculation
+        const validSessions = sessions.filter((s: any) => s.status !== "CANCELLED" && s.status !== "VOID");
+        const totalValidSessions = validSessions.length;
         
         let totalPresents = 0;
         
-        // Calculate stats based on VALID sessions
+        // Calculate total presents from VALID sessions only
         validSessions.forEach((session: any) => {
             totalPresents += session.presentStudents?.length || 0;
         });
 
-        // Map history for ALL sessions (to show cancelled ones in list)
+        // Map history for ALL sessions (to show cancelled ones in the UI)
         const history = sessions.map((session: any) => {
             const presentCount = session.presentStudents?.length || 0;
             const absentCount = Math.max(0, totalStudents - presentCount);
@@ -892,12 +949,18 @@ export async function getClassAnalytics(classId: string) {
             };
         });
 
-        const averageAttendance = totalSessions > 0 ? Math.round(totalPresents / totalSessions) : 0;
-        const attendanceRate = Math.round((averageAttendance / totalStudents) * 100);
+        // Correct calculation: total possible attendances = students * valid sessions
+        const totalPossibleAttendances = totalStudents * totalValidSessions;
+        const attendanceRate = totalPossibleAttendances > 0 
+            ? Math.round((totalPresents / totalPossibleAttendances) * 100) 
+            : 0;
+        
+        // Average per session
+        const averageAttendance = totalValidSessions > 0 ? Math.round(totalPresents / totalValidSessions) : 0;
 
         return {
             attendanceRate,
-            totalSessions,
+            totalSessions: totalValidSessions, // Report valid sessions only
             averageAttendance,
             history,
             distribution: [
@@ -1054,10 +1117,20 @@ export async function removeStudentFromClass(classId: string, matricula: string)
             const classData = classDoc.data();
             const students = classData?.students || [];
             
-            // Filter out the student with the matching matricula
-            const updatedStudents = students.filter((s: any) => s.matricula !== matricula);
+            // Soft Delete Implementation: Mark as inactive instead of removing
+            // This preserves attendance history and data integrity
+            const studentIndex = students.findIndex((s: any) => s.matricula === matricula);
             
-            t.update(classRef, { students: updatedStudents });
+            if (studentIndex !== -1) {
+                students[studentIndex].isActive = false;
+                students[studentIndex].removedAt = new Date().toISOString();
+                
+                // Also update the local array for immediate consistency
+                t.update(classRef, { students });
+            } else {
+                // Student not found, nothing to do (or throw error)
+                return { success: false, message: "Aluno não encontrado na turma." };
+            }
         });
 
         revalidatePath(`/teacher/class/${classId}`);
