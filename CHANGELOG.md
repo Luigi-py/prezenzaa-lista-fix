@@ -1,4 +1,10 @@
 # Changelog
+## [1.2.12] - 2026-03-12
+
+### Changed
+- Bump de versão para 1.2.12.
+- Atualização e deploy de rotina.
+
 ## [1.2.11] - 2026-03-12
 
 ### Changed
