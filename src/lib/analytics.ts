@@ -1,5 +1,6 @@
 
 import { db } from "@/lib/firebase-admin";
+import { resolveStudentDisplayName } from "@/lib/student-name";
 
 export interface SessionData {
     id: string;
@@ -60,10 +61,13 @@ export class AnalyticsService {
             let presentCount = 0;
             const history = [];
 
+            // Identificadores válidos para matching (filtrar null/undefined/vazio)
+            const studentIdentifiers = [student.uid, student.matricula].filter(Boolean);
+
             validSessions.forEach(session => {
-                const isPresent = session.presentStudents.includes(student.uid) || 
-                                  session.presentStudents.includes(student.matricula);
-                
+                const isPresent = studentIdentifiers.length > 0 &&
+                    studentIdentifiers.some(id => session.presentStudents.includes(id));
+
                 if (isPresent) presentCount++;
 
                 history.push({
@@ -104,8 +108,12 @@ export class AnalyticsService {
             else if (mainPercentage < 80) status = "warning";
 
             return {
-                uid: student.uid,
-                name: student.name,
+                uid: student.uid || student.matricula, // Fallback: usar matrícula se uid ausente
+                name: resolveStudentDisplayName({
+                    candidates: [student.name],
+                    matricula: student.matricula,
+                    neutralFallback: "Aluno"
+                }),
                 matricula: student.matricula,
                 isActive: student.isActive !== false, // Default to true if undefined
                 present: presentCount,
