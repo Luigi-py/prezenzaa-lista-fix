@@ -1,4 +1,10 @@
 # Changelog
+## [1.1.7] - 2026-03-12
+
+### Changed
+- Bump de versão para 1.1.7.
+- Manutenção de rotina e sincronização de deploy. 
+
 ## [1.1.6] - 2026-03-12
 
 ### Added

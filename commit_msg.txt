@@ -1,6 +1,4 @@
-chore(release): Bump version to 1.1.6
+chore(release): Bump version to 1.1.7
 
-- Update version to 1.1.6.
-- Add diagnostic page (/diagnose).
-- Improve error handling for Firebase Admin initialization.
-- Update CHANGELOG.md.
+- Update version to 1.1.7.
+- Sync deployment.
