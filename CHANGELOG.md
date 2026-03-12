@@ -1,4 +1,11 @@
 # Changelog
+## [1.2.10] - 2026-03-12
+
+### Changed
+- Bump de versão para 1.2.10.
+- Correção no diretório de relatórios de auditoria (/tmp em produção).
+- Melhorias gerais de estabilidade.
+
 ## [1.2.8] - 2026-03-12
 
 ### Changed
