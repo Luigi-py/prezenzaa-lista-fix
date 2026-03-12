@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { 
     MapPin, CheckCircle, XCircle, Award, CreditCard, Loader2, 
-    Bell, Download, FileText, Video, Image as ImageIcon, Link as LinkIcon, Calendar 
+    Bell, FileText, Calendar 
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -15,6 +15,49 @@ import { checkIn } from "@/actions/attendance";
 import { getStudentData, getStudentMaterials } from "@/actions/student";
 import { getSession } from "@/actions/auth";
 import { useToast } from "@/contexts/ToastContext";
+import { resolveStudentDisplayName } from "@/lib/student-name";
+
+interface StudentDashboardData {
+  name: string;
+  xp: number;
+  course?: string;
+  period?: string;
+  history: { id: string; className: string; date: string; xp: number }[];
+}
+
+interface StudentMaterial {
+  id: string;
+  title?: string;
+  type?: string;
+  url?: string;
+  className?: string;
+  classDate?: string;
+  createdAt?: string;
+}
+
+interface StudentNotification {
+  id: string;
+  title: string;
+  message: string;
+  date: string;
+}
+
+interface StudentNotice {
+  id: string;
+  title: string;
+  content: string;
+  startDate: string;
+  expirationDate: string;
+}
+
+interface StudentEvent {
+  id: string;
+  title: string;
+  description: string;
+  date: string;
+}
+
+const getArrayData = <T,>(value: unknown): T[] => Array.isArray(value) ? (value as T[]) : [];
 
 export default function StudentDashboard() {
   const { addToast } = useToast();
@@ -23,15 +66,8 @@ export default function StudentDashboard() {
   const [message, setMessage] = useState("");
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [userData, setUserData] = useState<{
-    name: string;
-    xp: number;
-    course?: string;
-    period?: string;
-    history: { id: string; className: string; date: string; xp: number }[];
-  } | null>(null);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const [materials, setMaterials] = useState<any[]>([]);
+  const [userData, setUserData] = useState<StudentDashboardData | null>(null);
+  const [materials, setMaterials] = useState<StudentMaterial[]>([]);
   const [userId, setUserId] = useState<string | null>(null);
   
   // Session Loading State
@@ -39,16 +75,12 @@ export default function StudentDashboard() {
   const [sessionError, setSessionError] = useState<string | null>(null);
 
   // Notification State
-  const [notifications, setNotifications] = useState<any[]>([]);
+  const [notifications, setNotifications] = useState<StudentNotification[]>([]);
   const [showNotifications, setShowNotifications] = useState(false);
 
-  // Download State
-  const [downloading, setDownloading] = useState<string | null>(null);
-  const [progress, setProgress] = useState(0);
-
   // Notices & Events
-  const [activeNotices, setActiveNotices] = useState<any[]>([]);
-  const [upcomingEvents, setUpcomingEvents] = useState<any[]>([]);
+  const [activeNotices, setActiveNotices] = useState<StudentNotice[]>([]);
+  const [upcomingEvents, setUpcomingEvents] = useState<StudentEvent[]>([]);
 
     useEffect(() => {
     const init = async () => {
@@ -93,7 +125,11 @@ export default function StudentDashboard() {
                 
                 if (!data) {
                     setUserData({
-                        name: session.name || "Estudante",
+                        name: resolveStudentDisplayName({
+                            candidates: [session.name],
+                            matricula: (session as { matricula?: string })?.matricula,
+                            neutralFallback: "Estudante"
+                        }),
                         xp: 0,
                         course: "N/A",
                         period: "N/A",
@@ -103,10 +139,10 @@ export default function StudentDashboard() {
                     setUserData(data);
                 }
 
-                setMaterials(mats);
-                setNotifications(notifs.data || []);
-                setActiveNotices(noticesRes.data || []);
-                setUpcomingEvents(eventsRes.data || []);
+                setMaterials(getArrayData<StudentMaterial>(mats));
+                setNotifications(getArrayData<StudentNotification>(notifs.data));
+                setActiveNotices(getArrayData<StudentNotice>(noticesRes.data));
+                setUpcomingEvents(getArrayData<StudentEvent>(eventsRes.data));
             };
 
             await fetchData();
@@ -126,6 +162,38 @@ export default function StudentDashboard() {
     init();
   }, [router, searchParams]);
 
+  const doCheckIn = async (latitude?: number, longitude?: number) => {
+    setStatus("checking");
+    setMessage("Validando presença...");
+
+    try {
+      const result = await checkIn({
+          userId: userId!,
+          accessCode,
+          latitude,
+          longitude
+      });
+
+      if (result.success) {
+        setStatus("success");
+        setMessage(result.message || "Presença Confirmada!");
+        // Show informative toast if location was not captured
+        if (result.locationCaptured === false) {
+          addToast("Presença registrada sem geolocalização. IP registrado como alternativa.", "info");
+        }
+        // Refresh data to show new XP
+        const data = await getStudentData(userId!);
+        if (data) setUserData(data);
+      } else {
+        setStatus("error");
+        setMessage(result.message || "Erro ao realizar check-in.");
+      }
+    } catch {
+        setStatus("error");
+        setMessage("Erro de conexão.");
+    }
+  };
+
   const handleCheckIn = async (e: React.FormEvent) => {
     e.preventDefault();
     if (accessCode.length !== 6 || !userId) return;
@@ -134,62 +202,24 @@ export default function StudentDashboard() {
     setMessage("Obtendo localização...");
 
     if (!navigator.geolocation) {
-      setStatus("error");
-      setMessage("Geolocalização não suportada.");
+      // Geolocation API not available — proceed without location
+      console.warn("[CHECK-IN] Geolocation API not supported. Proceeding without location.");
+      await doCheckIn();
       return;
     }
 
     navigator.geolocation.getCurrentPosition(
       async (position) => {
-        setStatus("checking");
-        setMessage("Validando presença...");
-        
-        try {
-          const result = await checkIn({
-              userId,
-              accessCode,
-              latitude: position.coords.latitude,
-              longitude: position.coords.longitude
-          });
-          
-          if (result.success) {
-            setStatus("success");
-            setMessage(result.message || "Presença Confirmada!");
-            // Refresh data to show new XP
-            const data = await getStudentData(userId);
-            if (data) setUserData(data);
-          } else {
-            setStatus("error");
-            setMessage(result.message || "Erro ao realizar check-in.");
-          }
-        } catch {
-            setStatus("error");
-            setMessage("Erro de conexão.");
-        }
+        await doCheckIn(position.coords.latitude, position.coords.longitude);
       },
-      () => {
-        setStatus("error");
-        setMessage("Permissão de localização negada.");
-      }
+      async () => {
+        // Permission denied or error — proceed without location (fallback)
+        console.warn("[CHECK-IN] Geolocation permission denied. Proceeding with IP fallback.");
+        setMessage("Localização indisponível. Registrando com IP...");
+        await doCheckIn();
+      },
+      { timeout: 10000, maximumAge: 60000 }
     );
-  };
-
-  const simulateDownload = (id: string) => {
-      if (downloading) return;
-      setDownloading(id);
-      setProgress(0);
-      
-      const interval = setInterval(() => {
-          setProgress(prev => {
-              if (prev >= 100) {
-                  clearInterval(interval);
-                  setDownloading(null);
-                  addToast("Download concluído com sucesso!", "success");
-                  return 0;
-              }
-              return prev + 10;
-          });
-      }, 300);
   };
 
   if (loadingSession) {
@@ -246,11 +276,11 @@ export default function StudentDashboard() {
             <div className="relative">
                 <button 
                     onClick={() => setShowNotifications(!showNotifications)}
-                    className="p-3 bg-white rounded-full shadow-sm hover:shadow-md transition-shadow relative"
+                    className="p-3 bg-white dark:bg-gray-900 rounded-full shadow-sm ring-1 ring-gray-200 dark:ring-gray-800 hover:shadow-md transition-shadow relative"
                 >
-                    <Bell className="w-6 h-6 text-gray-600" />
+                    <Bell className="w-6 h-6 text-gray-600 dark:text-gray-300" />
                     {notifications.length > 0 && (
-                        <span className="absolute top-0 right-0 w-3 h-3 bg-red-500 rounded-full border-2 border-white"></span>
+                        <span className="absolute top-0 right-0 w-3 h-3 bg-red-500 rounded-full border-2 border-white dark:border-gray-900"></span>
                     )}
                 </button>
                 
@@ -260,23 +290,23 @@ export default function StudentDashboard() {
                             initial={{ opacity: 0, y: 10 }}
                             animate={{ opacity: 1, y: 0 }}
                             exit={{ opacity: 0, y: 10 }}
-                            className="absolute right-0 mt-2 w-80 bg-white rounded-xl shadow-xl border border-gray-100 z-50 overflow-hidden"
+                            className="absolute right-0 mt-2 w-80 bg-white dark:bg-gray-900 rounded-xl shadow-xl border border-gray-100 dark:border-gray-800 z-50 overflow-hidden"
                         >
-                            <div className="p-3 border-b bg-gray-50 font-semibold text-gray-700 flex justify-between">
+                            <div className="p-3 border-b border-gray-100 dark:border-gray-800 bg-gray-50 dark:bg-gray-800/70 font-semibold text-gray-700 dark:text-gray-200 flex justify-between">
                                 Notificações
                                 <button onClick={() => setNotifications([])} className="text-xs text-blue-600 hover:underline">Limpar</button>
                             </div>
                             <div className="max-h-64 overflow-y-auto">
                                 {notifications.length === 0 ? (
-                                    <div className="p-4 text-center text-gray-400 text-sm">Nenhuma notificação nova.</div>
+                                    <div className="p-4 text-center text-gray-400 dark:text-gray-500 text-sm">Nenhuma notificação nova.</div>
                                 ) : (
                                     notifications.map(n => (
-                                        <div key={n.id} className="p-3 border-b last:border-0 hover:bg-gray-50">
+                                        <div key={n.id} className="p-3 border-b border-gray-100 dark:border-gray-800 last:border-0 hover:bg-gray-50 dark:hover:bg-gray-800/70">
                                             <div className="flex justify-between items-start mb-1">
-                                                <h4 className="font-semibold text-sm text-gray-900">{n.title}</h4>
-                                                <span className="text-[10px] text-gray-400">{n.date}</span>
+                                                <h4 className="font-semibold text-sm text-gray-900 dark:text-gray-100">{n.title}</h4>
+                                                <span className="text-[10px] text-gray-400 dark:text-gray-500">{n.date}</span>
                                             </div>
-                                            <p className="text-xs text-gray-600">{n.message}</p>
+                                            <p className="text-xs text-gray-600 dark:text-gray-300">{n.message}</p>
                                         </div>
                                     ))
                                 )}
@@ -293,9 +323,9 @@ export default function StudentDashboard() {
           <div className="lg:col-span-2 space-y-6">
               
               {/* Check-in Card */}
-              <Card className="border-blue-100 bg-gradient-to-br from-blue-50 to-white overflow-visible">
+              <Card className="border-blue-100 dark:border-blue-900/40 bg-gradient-to-br from-blue-50 to-white dark:from-blue-950/40 dark:to-gray-900 overflow-visible">
                 <div className="p-6">
-                    <h2 className="text-xl font-bold mb-4 text-blue-900 flex items-center">
+                    <h2 className="text-xl font-bold mb-4 text-blue-900 dark:text-blue-200 flex items-center">
                         <MapPin className="w-5 h-5 mr-2" /> Check-in de Presença
                     </h2>
                     <form onSubmit={handleCheckIn} className="space-y-4">
@@ -334,8 +364,8 @@ export default function StudentDashboard() {
                         initial={{ opacity: 0, height: 0 }}
                         animate={{ opacity: 1, height: "auto" }}
                         className={`text-center p-3 rounded-lg text-sm font-medium flex items-center justify-center gap-2 ${
-                            status === "success" ? "bg-green-100 text-green-700" : 
-                            status === "error" ? "bg-red-100 text-red-700" : "bg-gray-100 text-gray-600"
+                            status === "success" ? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300" : 
+                            status === "error" ? "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300" : "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300"
                         }`}
                         >
                         {status === "success" && <CheckCircle className="w-5 h-5" />}
@@ -350,7 +380,7 @@ export default function StudentDashboard() {
               {/* NOTICES BOARD */}
               {activeNotices.length > 0 && (
                   <section className="space-y-4">
-                      <h3 className="text-xl font-bold text-gray-900 flex items-center">
+                      <h3 className="text-xl font-bold text-gray-900 dark:text-gray-100 flex items-center">
                           <Bell className="w-5 h-5 mr-2 text-blue-600" />
                           Mural de Recados
                       </h3>
@@ -358,17 +388,17 @@ export default function StudentDashboard() {
                           {activeNotices.map((notice) => {
                               const timeLeft = Math.ceil((new Date(notice.expirationDate).getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24));
                               return (
-                                  <Card key={notice.id} className="p-5 border-l-4 border-l-blue-500 bg-white hover:shadow-md transition-shadow relative overflow-hidden">
+                                  <Card key={notice.id} className="p-5 border-l-4 border-l-blue-500 bg-white dark:bg-gray-900 hover:shadow-md transition-shadow relative overflow-hidden">
                                       <div className="flex justify-between items-start">
                                           <div className="flex-1">
-                                              <h4 className="font-bold text-gray-900 text-lg mb-2">{notice.title}</h4>
-                                              <p className="text-gray-600 whitespace-pre-wrap text-sm leading-relaxed">{notice.content}</p>
+                                              <h4 className="font-bold text-gray-900 dark:text-gray-100 text-lg mb-2">{notice.title}</h4>
+                                              <p className="text-gray-600 dark:text-gray-300 whitespace-pre-wrap text-sm leading-relaxed">{notice.content}</p>
                                           </div>
-                                          <div className="bg-blue-50 text-blue-700 text-xs font-bold px-3 py-1 rounded-full whitespace-nowrap ml-4 shrink-0">
+                                          <div className="bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 text-xs font-bold px-3 py-1 rounded-full whitespace-nowrap ml-4 shrink-0">
                                               {timeLeft > 0 ? `Expira em ${timeLeft} dias` : "Expira hoje"}
                                           </div>
                                       </div>
-                                      <div className="mt-3 text-xs text-gray-400 flex items-center">
+                                      <div className="mt-3 text-xs text-gray-400 dark:text-gray-500 flex items-center">
                                           <Calendar className="w-3 h-3 mr-1" />
                                           Publicado em {new Date(notice.startDate).toLocaleDateString()}
                                       </div>
@@ -382,28 +412,28 @@ export default function StudentDashboard() {
               {/* UPCOMING EVENTS CAROUSEL */}
               {upcomingEvents.length > 0 && (
                   <section className="space-y-4">
-                      <h3 className="text-xl font-bold text-gray-900 flex items-center">
+                      <h3 className="text-xl font-bold text-gray-900 dark:text-gray-100 flex items-center">
                           <Calendar className="w-5 h-5 mr-2 text-purple-600" />
                           Agenda Acadêmica
                       </h3>
                       <div className="relative group">
                           <div className="flex overflow-x-auto pb-4 gap-4 snap-x custom-scrollbar">
                               {upcomingEvents.map((event) => (
-                                  <Card key={event.id} className="min-w-[280px] p-4 bg-white border-l-4 border-l-purple-500 hover:shadow-md transition-shadow snap-start">
+                                  <Card key={event.id} className="min-w-[280px] p-4 bg-white dark:bg-gray-900 border-l-4 border-l-purple-500 hover:shadow-md transition-shadow snap-start">
                                       <div className="flex items-start gap-4">
-                                          <div className="bg-purple-50 p-3 rounded-lg text-center min-w-[60px]">
+                                          <div className="bg-purple-50 dark:bg-purple-900/30 p-3 rounded-lg text-center min-w-[60px]">
                                               <span className="block text-xs font-bold text-purple-600 uppercase">
                                                   {new Date(event.date).toLocaleDateString('pt-BR', { month: 'short' })}
                                               </span>
-                                              <span className="block text-xl font-bold text-purple-900">
+                                              <span className="block text-xl font-bold text-purple-900 dark:text-purple-200">
                                                   {new Date(event.date).getDate()}
                                               </span>
                                           </div>
                                           <div>
-                                              <h4 className="font-bold text-gray-900 line-clamp-1">{event.title}</h4>
-                                              <p className="text-sm text-gray-600 mt-1 line-clamp-2">{event.description}</p>
-                                              <div className="flex items-center gap-2 mt-2 text-xs text-gray-500">
-                                                  <span className="flex items-center bg-gray-100 px-2 py-0.5 rounded-full">
+                                              <h4 className="font-bold text-gray-900 dark:text-gray-100 line-clamp-1">{event.title}</h4>
+                                              <p className="text-sm text-gray-600 dark:text-gray-300 mt-1 line-clamp-2">{event.description}</p>
+                                              <div className="flex items-center gap-2 mt-2 text-xs text-gray-500 dark:text-gray-400">
+                                                  <span className="flex items-center bg-gray-100 dark:bg-gray-800 px-2 py-0.5 rounded-full">
                                                       {new Date(event.date).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
                                                   </span>
                                               </div>
@@ -420,7 +450,7 @@ export default function StudentDashboard() {
               <section>
                 {materials.length > 0 && (
                     <Card 
-                        className="bg-blue-50 border border-blue-100 p-4 flex items-center justify-between cursor-pointer hover:bg-blue-100 transition-colors"
+                        className="bg-blue-50 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900/40 p-4 flex items-center justify-between cursor-pointer hover:bg-blue-100 dark:hover:bg-blue-900/40 transition-colors"
                         onClick={() => router.push("/student/materials")}
                     >
                         <div className="flex items-center">
@@ -428,11 +458,11 @@ export default function StudentDashboard() {
                                 <FileText className="w-5 h-5" />
                             </div>
                             <div>
-                                <h3 className="font-bold text-blue-900">Novos Materiais Disponíveis</h3>
-                                <p className="text-sm text-blue-700">Você tem {materials.length} materiais didáticos para acessar.</p>
+                                <h3 className="font-bold text-blue-900 dark:text-blue-200">Novos Materiais Disponíveis</h3>
+                                <p className="text-sm text-blue-700 dark:text-blue-300">Você tem {materials.length} materiais didáticos para acessar.</p>
                             </div>
                         </div>
-                        <div className="text-blue-500">
+                        <div className="text-blue-500 dark:text-blue-300">
                             <span className="text-sm font-medium hover:underline">Acessar Pasta &rarr;</span>
                         </div>
                     </Card>
@@ -444,34 +474,34 @@ export default function StudentDashboard() {
           <div className="space-y-6">
               {/* Quick Actions */}
               <div className="grid grid-cols-2 gap-4">
-                <Card className="p-4 flex flex-col items-center justify-center cursor-pointer hover:bg-gray-50 transition-colors border-l-4 border-l-purple-500" onClick={() => router.push("/student/id-card")}>
+                <Card className="p-4 flex flex-col items-center justify-center cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors border-l-4 border-l-purple-500" onClick={() => router.push("/student/id-card")}>
                     <CreditCard className="w-8 h-8 text-purple-500 mb-2" />
-                    <span className="text-sm font-bold text-gray-700">Carteirinha Digital</span>
+                    <span className="text-sm font-bold text-gray-700 dark:text-gray-200">Carteirinha Digital</span>
                 </Card>
-                <Card className="p-4 flex flex-col items-center justify-center cursor-pointer hover:bg-gray-50 transition-colors border-l-4 border-l-orange-500">
+                <Card className="p-4 flex flex-col items-center justify-center cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors border-l-4 border-l-orange-500">
                     <MapPin className="w-8 h-8 text-orange-500 mb-2" />
-                    <span className="text-sm font-bold text-gray-700">Histórico de Frequência</span>
+                    <span className="text-sm font-bold text-gray-700 dark:text-gray-200">Histórico de Frequência</span>
                 </Card>
               </div>
 
               {/* Recent History */}
               <Card className="p-5">
-                  <h3 className="font-bold text-gray-900 mb-4 flex items-center">
-                      <Calendar className="w-5 h-5 mr-2 text-gray-500" />
+                  <h3 className="font-bold text-gray-900 dark:text-gray-100 mb-4 flex items-center">
+                      <Calendar className="w-5 h-5 mr-2 text-gray-500 dark:text-gray-400" />
                       Últimas Aulas
                   </h3>
                   <div className="space-y-4">
                     {userData.history.length === 0 ? (
-                        <p className="text-gray-400 text-sm text-center py-4">Nenhuma presença registrada.</p>
+                        <p className="text-gray-400 dark:text-gray-500 text-sm text-center py-4">Nenhuma presença registrada.</p>
                     ) : (
                         userData.history.map((item) => (
-                            <div key={item.id} className="flex items-start pb-4 border-b last:border-0 last:pb-0 border-gray-100">
+                            <div key={item.id} className="flex items-start pb-4 border-b last:border-0 last:pb-0 border-gray-100 dark:border-gray-800">
                                 <div className="w-2 h-2 mt-2 rounded-full bg-green-500 mr-3 shrink-0"></div>
                                 <div className="flex-1">
-                                    <p className="font-medium text-sm text-gray-900">{item.className}</p>
-                                    <p className="text-xs text-gray-500">{item.date}</p>
+                                    <p className="font-medium text-sm text-gray-900 dark:text-gray-100">{item.className}</p>
+                                    <p className="text-xs text-gray-500 dark:text-gray-400">{item.date}</p>
                                 </div>
-                                <span className="text-xs font-bold text-green-600 bg-green-50 px-2 py-1 rounded-full">+{item.xp} XP</span>
+                                <span className="text-xs font-bold text-green-600 dark:text-green-300 bg-green-50 dark:bg-green-900/30 px-2 py-1 rounded-full">+{item.xp} XP</span>
                             </div>
                         ))
                     )}
