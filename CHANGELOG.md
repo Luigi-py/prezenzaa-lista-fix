@@ -1,4 +1,13 @@
 # Changelog
+## [1.1.6] - 2026-03-12
+
+### Added
+- Página de diagnóstico de ambiente (`/diagnose`) para verificação de variáveis.
+- Validação aprimorada de configuração do Firebase Admin.
+
+### Changed
+- Bump de versão para 1.1.6. 
+
 ## [1.1.5] - 2026-03-12
 
 ### Changed

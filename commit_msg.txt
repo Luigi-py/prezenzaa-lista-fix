@@ -1,3 +1,6 @@
-fix: Update displayed version to v1.1.5
+chore(release): Bump version to 1.1.6
 
-- Update hardcoded version string in login page to match package.json.
+- Update version to 1.1.6.
+- Add diagnostic page (/diagnose).
+- Improve error handling for Firebase Admin initialization.
+- Update CHANGELOG.md.
