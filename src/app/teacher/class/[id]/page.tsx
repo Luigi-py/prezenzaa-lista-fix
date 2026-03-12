@@ -29,6 +29,7 @@ import {
   restoreClassFiles,
   Material 
 } from "@/actions/teacher";
+import { repairClassStudentUIDs } from "@/actions/repair";
 import { getSession } from "@/actions/auth";
 import Papa from "papaparse";
 import { useToast } from "@/contexts/ToastContext";
@@ -61,6 +62,7 @@ export default function ClassDetailsPage() {
   const [teacherId, setTeacherId] = useState<string | null>(null);
   const [recalculating, setRecalculating] = useState<string | null>(null);
   const [recalculatingClass, setRecalculatingClass] = useState(false);
+  const [repairingUIDs, setRepairingUIDs] = useState(false);
 
   useEffect(() => {
       getSession().then(session => {
@@ -273,6 +275,26 @@ export default function ClassDetailsPage() {
           addToast("Erro ao processar.", "error");
       } finally {
           setRecalculatingClass(false);
+      }
+  };
+
+  const handleRepairUIDs = async () => {
+      if (!confirm("Isso será corrigir os UIDs dos alunos para corresponder aos dados corretos no sistema. Isso é necessário se os alunos não estão sendo contabilizados corretamente nas presenças. Deseja continuar?")) return;
+      
+      setRepairingUIDs(true);
+      try {
+          const res = await repairClassStudentUIDs(classId);
+          if (res.success) {
+              addToast(`✅ ${res.message}`, "success");
+              loadData(); // Refresh students and analytics
+          } else {
+              addToast(res.message || "Erro ao reparar UIDs.", "error");
+          }
+      } catch (error) {
+          console.error(error);
+          addToast("Erro ao processar reparo.", "error");
+      } finally {
+          setRepairingUIDs(false);
       }
   };
 
@@ -571,7 +593,7 @@ export default function ClassDetailsPage() {
                     className={`p-2 rounded-lg transition-colors ${recalculatingClass ? 'text-blue-400 bg-blue-50' : 'text-gray-500 hover:text-green-600 hover:bg-green-50'}`}
                     title="Processar e Recalcular Presenças da Turma"
                 >
-                    <RefreshCcw className={`w-4 h-4 ${recalculatingClass ? 'animate-spin' : ''}`} />
+                    <BarChart2 className={`w-4 h-4 ${recalculatingClass ? 'animate-pulse' : ''}`} />
                 </button>
                 <Button variant={activeTab === "analytics" ? "primary" : "ghost"} onClick={() => setActiveTab("analytics")}>
                     <BarChart2 className="w-4 h-4 mr-2" /> Relatórios
@@ -927,7 +949,18 @@ export default function ClassDetailsPage() {
                         </Button>
 
                         <div className="flex gap-2">
-                            <Button 
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={handleRepairUIDs}
+                                isLoading={repairingUIDs}
+                                className="border-orange-200 hover:bg-orange-50 text-orange-700"
+                                title="Reparar UIDs dos Alunos (Sincronizar com dados do sistema)"
+                            >
+                                <Pencil className="w-4 h-4 mr-2" />
+                                Reparar UIDs
+                            </Button>
+                            <Button
                                 type="button"
                                 variant="outline"
                                 onClick={handleRestoreFiles}

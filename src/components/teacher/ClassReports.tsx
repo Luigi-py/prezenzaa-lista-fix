@@ -41,17 +41,22 @@ export default function ClassReports({ classId }: ClassReportsProps) {
         setLoading(true);
         try {
             const res = await fetch(`/api/v1/classes/${classId}/reports?period=${period}`);
-            const json = await res.json();
-            
-            // Verificar se há avisos na resposta
-            if (json.warnings && json.warnings.length > 0) {
-                console.warn("⚠️ Avisos do servidor:", json.warnings);
-                // Mostrar aviso visual se necessário
-                if (json.warnings.some((w: string) => w.includes("nenhum registro de presença"))) {
-                    alert("⚠️ Atenção: Sessões fechadas detectadas mas nenhum registro de presença encontrado. Verifique o sistema de registro.");
-                }
+
+            if (!res.ok) {
+                const errorBody = await res.json().catch(() => null);
+                const msg = errorBody?.message || `Erro HTTP ${res.status}`;
+                console.error("Erro na API de relatórios:", msg);
+                alert(`Erro ao carregar relatórios: ${msg}`);
+                return;
             }
-            
+
+            const json = await res.json();
+
+            // Verificar se há avisos na resposta (backend retorna meta.syncTriggered)
+            if (json.meta?.syncTriggered) {
+                console.warn("⚠️ Sync foi acionado pelo servidor — dados podem estar sendo recalculados.");
+            }
+
             setData(json);
             setActivities(json.activities || []);
         } catch (error) {

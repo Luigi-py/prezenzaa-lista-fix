@@ -1,5 +1,6 @@
-chore: Release v1.1.4
+chore(release): Bump version to 1.1.5
 
-- Bump version to 1.1.4.
-- Update CHANGELOG.md.
-- Maintenance release to consolidate attendance fixes.
+- Update package.json to version 1.1.5.
+- Update CHANGELOG.md with release notes.
+- Consolidate codebase for production deployment.
+- Verify build process integrity.

@@ -14,7 +14,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     try {
         const { id } = await params;
         const session = await getSession();
-        if (!session || session.role !== "teacher") {
+        if (!session || session.role?.toLowerCase() !== "teacher") {
             return apiError(new Error("Unauthorized"), 401);
         }
 

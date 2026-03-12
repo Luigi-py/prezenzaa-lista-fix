@@ -1,4 +1,10 @@
 # Changelog
+## [1.1.5] - 2026-03-12
+
+### Changed
+- Bump de versão para sincronização com repositório remoto.
+- Verificação e consolidação do ambiente de produção. 
+
 ## [1.1.4] - 2026-03-12
 
 ### Changed
