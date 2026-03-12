@@ -10,7 +10,14 @@ import nodemailer from 'nodemailer';
  * @returns {Promise<string>} The absolute path to the audit directory.
  */
 export async function ensureAuditDir() {
-    const dir = path.join(process.cwd(), 'auditoria');
+    // In Vercel/AWS Lambda, only /tmp is writable.
+    // In local development (Windows), /tmp might not exist, so we use project root or os.tmpdir()
+    const isProduction = process.env.NODE_ENV === 'production';
+    
+    const dir = isProduction 
+        ? path.join('/tmp', 'auditoria') 
+        : path.join(process.cwd(), 'auditoria');
+
     try {
         await fs.access(dir);
     } catch {
@@ -161,8 +168,9 @@ export async function sendAuditEmail(to: string, subject: string, body: string, 
         console.log(`[EMAIL] Audit report sent: ${info.messageId}`);
         return { success: true, messageId: info.messageId };
 
-    } catch (error) {
-        console.error("[EMAIL] Failed to send audit email:", error);
-        return { success: false, error };
+    } catch (error: any) {
+        console.error(`[EMAIL] Failed to send audit email to ${to}:`, error?.message || error);
+        console.error(`[EMAIL] SMTP Config: host=${process.env.SMTP_HOST}, port=${process.env.SMTP_PORT}, user=${process.env.SMTP_USER}`);
+        return { success: false, error: error?.message || String(error) };
     }
 }
