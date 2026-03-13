@@ -2,7 +2,7 @@ import { db } from "@/lib/firebase-admin";
 import { getSession } from "@/actions/auth";
 import { checkRateLimit, apiResponse, apiError } from "@/lib/api-utils";
 import { AnalyticsService } from "@/lib/analytics";
-import { resolveStudentDisplayName } from "@/lib/student-name";
+import { resolveStudentDisplayName, isGenericStudentName } from "@/lib/student-name";
 
 interface ResolvedPresentStudent {
     id: string;
@@ -189,6 +189,32 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
                     console.log(`[REPORTS] Safety net: nome restaurado para aluno ${s.matricula} a partir do classes.students`);
                 }
             });
+
+            // AUTH FALLBACK: Para alunos com nomes ainda genéricos, consultar Firebase Auth
+            // Isso cobre casos onde o nome está no Auth (Google/email) mas não no Firestore
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const studentsWithGenericNames = (students as any[]).filter((s: any) => s.uid && isGenericStudentName(s.name));
+            if (studentsWithGenericNames.length > 0) {
+                console.log(`[REPORTS] ${studentsWithGenericNames.length} aluno(s) com nome genérico. Consultando Firebase Auth...`);
+                for (const student of studentsWithGenericNames) {
+                    try {
+                        const authUser = await auth.getUser(student.uid);
+                        if (authUser.displayName && !isGenericStudentName(authUser.displayName)) {
+                            student.name = authUser.displayName;
+                            console.log(`[REPORTS] Auth fallback: nome resolvido para ${student.matricula}: "${authUser.displayName}"`);
+                        } else if (authUser.email) {
+                            // Usar a parte local do email como último recurso antes do genérico
+                            const emailName = authUser.email.split("@")[0].replace(/[._]/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+                            if (!isGenericStudentName(emailName)) {
+                                student.name = emailName;
+                                console.log(`[REPORTS] Auth email fallback: nome resolvido para ${student.matricula}: "${emailName}"`);
+                            }
+                        }
+                    } catch {
+                        // Usuário não encontrado no Auth, manter nome atual
+                    }
+                }
+            }
         }
 
         const totalClassesConfigured = classData?.totalClasses || 0;

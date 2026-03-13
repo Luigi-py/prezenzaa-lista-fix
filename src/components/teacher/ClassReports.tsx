@@ -67,6 +67,7 @@ export default function ClassReports({ classId }: ClassReportsProps) {
     const [data, setData] = useState<ReportData | null>(null);
     const [exportMode, setExportMode] = useState<"general" | "day">("general");
     const [selectedExportSessionId, setSelectedExportSessionId] = useState("");
+    const [pdfListType, setPdfListType] = useState<"present" | "complete" | "absent">("present");
     
     // Grades State
     const [activities, setActivities] = useState([]);
@@ -116,6 +117,17 @@ export default function ClassReports({ classId }: ClassReportsProps) {
         if (session.resolvedPresentStudents) return session.resolvedPresentStudents.length;
         return getPresentStudentsForSession(session).length;
     }, [getPresentStudentsForSession]);
+
+    const getAbsentStudentsForSession = useCallback((session?: ExportSession): ReportStudent[] => {
+        if (!session) return [];
+        const presentStudents = getPresentStudentsForSession(session);
+        const presentIds = new Set(presentStudents.map(s => s.id).filter(Boolean));
+        const presentMatriculas = new Set(presentStudents.map(s => s.matricula).filter((m): m is string => Boolean(m)));
+        return studentStats.filter(student => {
+            const studentId = student.uid || student.matricula;
+            return !presentIds.has(studentId || "") && !presentMatriculas.has(student.matricula || "");
+        });
+    }, [getPresentStudentsForSession, studentStats]);
 
     useEffect(() => {
         if (exportSessions.length === 0) {
@@ -248,50 +260,104 @@ export default function ClassReports({ classId }: ClassReportsProps) {
             const presentStudents = getPresentStudentsForSession(selectedSession);
             const totalPresent = getPresentCountForSession(selectedSession);
             const totalStudents = data.classOverview?.totalStudents ?? studentStats.length;
+            const totalAbsent = Math.max(totalStudents - totalPresent, 0);
 
             const doc = new jsPDF();
             doc.setFontSize(16);
-            doc.text(className, 14, 15);
+            doc.text(className.toUpperCase(), 14, 15);
             doc.setFontSize(11);
             doc.text(`Data: ${selectedDateLabel}`, 14, 23);
             doc.text(`Presentes: ${totalPresent}`, 14, 31);
-            doc.text(`Ausentes: ${Math.max(totalStudents - totalPresent, 0)}`, 80, 31);
+            doc.text(`Ausentes: ${totalAbsent}`, 80, 31);
 
-            const tableRows = presentStudents.map((student, index: number) => [
-                index + 1,
-                student.name || "Aluno",
-                student.matricula || "N/A",
-                "Presente"
-            ]);
+            let tableRows: (string | number)[][];
+            let listTitle: string;
+            let listTypeSuffix: string;
+
+            if (pdfListType === "absent") {
+                listTitle = "LISTA DE AUSENTES";
+                listTypeSuffix = "ausentes";
+                const absentStudents = getAbsentStudentsForSession(selectedSession);
+                const sorted = [...absentStudents].sort((a, b) =>
+                    (a.name || "").toUpperCase().localeCompare((b.name || "").toUpperCase(), 'pt-BR')
+                );
+                tableRows = sorted.map((student, index) => [
+                    index + 1,
+                    (student.name || "ALUNO").toUpperCase(),
+                    student.matricula || "N/A",
+                    "AUSENTE"
+                ]);
+                if (tableRows.length === 0) tableRows = [["-", "Nenhum aluno ausente", "-", "-"]];
+            } else if (pdfListType === "complete") {
+                listTitle = "LISTA COMPLETA";
+                listTypeSuffix = "completa";
+                const presentIds = new Set(presentStudents.map(s => s.id).filter(Boolean));
+                const presentMatriculas = new Set(presentStudents.map(s => s.matricula).filter(Boolean));
+                const sorted = [...studentStats].sort((a, b) =>
+                    (a.name || "").toUpperCase().localeCompare((b.name || "").toUpperCase(), 'pt-BR')
+                );
+                tableRows = sorted.map((student, index) => {
+                    const studentId = student.uid || student.matricula;
+                    const isPresent = presentIds.has(studentId || "") || presentMatriculas.has(student.matricula || "");
+                    return [
+                        index + 1,
+                        (student.name || "ALUNO").toUpperCase(),
+                        student.matricula || "N/A",
+                        isPresent ? "PRESENTE" : "AUSENTE"
+                    ];
+                });
+                if (tableRows.length === 0) tableRows = [["-", "Nenhum aluno na turma", "-", "-"]];
+            } else {
+                listTitle = "LISTA DE PRESENTES";
+                listTypeSuffix = "presentes";
+                const sorted = [...presentStudents].sort((a, b) =>
+                    (a.name || "").toUpperCase().localeCompare((b.name || "").toUpperCase(), 'pt-BR')
+                );
+                tableRows = sorted.map((student, index) => [
+                    index + 1,
+                    (student.name || "ALUNO").toUpperCase(),
+                    student.matricula || "N/A",
+                    "PRESENTE"
+                ]);
+                if (tableRows.length === 0) tableRows = [["-", "Nenhum aluno presente", "-", "-"]];
+            }
+
+            doc.setFontSize(12);
+            doc.text(listTitle, 14, 39);
 
             autoTable(doc, {
                 head: [["#", "Nome", "Matrícula", "Status"]],
-                body: tableRows.length > 0 ? tableRows : [["-", "Nenhum aluno presente", "-", "-"]],
-                startY: 38,
+                body: tableRows,
+                startY: 45,
+                styles: { fontSize: 9 },
+                headStyles: { fillColor: [59, 130, 246], textColor: 255, fontStyle: "bold" },
             });
 
-            doc.save(`lista_presenca_${classId}_${selectedDateLabel.replace(/\//g, '-')}.pdf`);
+            doc.save(`lista_${listTypeSuffix}_${classId}_${selectedDateLabel.replace(/\//g, '-')}.pdf`);
             return;
         }
 
+        // Modo Geral — com uppercase e ordenação alfabética
         const doc = new jsPDF();
-        
         doc.text(`Relatório da Turma - ${period === 'all' ? 'Geral' : period}`, 14, 15);
-        
-        // Attendance Table
+
         const tableColumn = ["Nome", "Matrícula", "Presenças", "Faltas", "% Freq."];
-        const tableRows = studentStats.map((s) => [
-            s.name,
-            s.matricula,
-            s.present,
-            s.absent,
-            `${s.percentage}%`
-        ]);
+        const tableRows = [...studentStats]
+            .sort((a, b) => (a.name || "").toUpperCase().localeCompare((b.name || "").toUpperCase(), 'pt-BR'))
+            .map((s) => [
+                (s.name || "ALUNO").toUpperCase(),
+                s.matricula || "N/A",
+                s.present ?? 0,
+                s.absent ?? 0,
+                `${s.percentage ?? 0}%`
+            ]);
 
         autoTable(doc, {
             head: [tableColumn],
             body: tableRows,
             startY: 25,
+            styles: { fontSize: 9 },
+            headStyles: { fillColor: [59, 130, 246], textColor: 255, fontStyle: "bold" },
         });
 
         doc.save(`relatorio_turma_${classId}.pdf`);
@@ -497,23 +563,36 @@ export default function ClassReports({ classId }: ClassReportsProps) {
                     </div>
 
                     {exportMode === "day" && (
-                        <div className="flex items-center bg-gray-50 dark:bg-gray-800 rounded-lg px-3 py-1.5 border border-gray-200 dark:border-gray-700">
-                            <select
-                                value={selectedExportSessionId}
-                                onChange={(e) => setSelectedExportSessionId(e.target.value)}
-                                className="bg-transparent border-none text-sm text-gray-700 dark:text-gray-200 focus:ring-0 cursor-pointer max-w-[180px]"
-                            >
-                                {exportSessions.length === 0 ? (
-                                    <option value="">Nenhuma aula disponível</option>
-                                ) : (
-                                    exportSessions.map(session => (
-                                        <option key={session.id} value={session.id}>
-                                            {new Date(session.date).toLocaleDateString('pt-BR')}
-                                        </option>
-                                    ))
-                                )}
-                            </select>
-                        </div>
+                        <>
+                            <div className="flex items-center bg-gray-50 dark:bg-gray-800 rounded-lg px-3 py-1.5 border border-gray-200 dark:border-gray-700">
+                                <select
+                                    value={selectedExportSessionId}
+                                    onChange={(e) => setSelectedExportSessionId(e.target.value)}
+                                    className="bg-transparent border-none text-sm text-gray-700 dark:text-gray-200 focus:ring-0 cursor-pointer max-w-[180px]"
+                                >
+                                    {exportSessions.length === 0 ? (
+                                        <option value="">Nenhuma aula disponível</option>
+                                    ) : (
+                                        exportSessions.map(session => (
+                                            <option key={session.id} value={session.id}>
+                                                {new Date(session.date).toLocaleDateString('pt-BR')}
+                                            </option>
+                                        ))
+                                    )}
+                                </select>
+                            </div>
+                            <div className="flex items-center bg-gray-50 dark:bg-gray-800 rounded-lg px-3 py-1.5 border border-gray-200 dark:border-gray-700">
+                                <select
+                                    value={pdfListType}
+                                    onChange={(e) => setPdfListType(e.target.value as "present" | "complete" | "absent")}
+                                    className="bg-transparent border-none text-sm text-gray-700 dark:text-gray-200 focus:ring-0 cursor-pointer"
+                                >
+                                    <option value="present">Lista de Presentes</option>
+                                    <option value="complete">Lista Completa</option>
+                                    <option value="absent">Lista de Ausentes</option>
+                                </select>
+                            </div>
+                        </>
                     )}
                     
                     <div className="h-6 w-px bg-gray-300 dark:bg-gray-700 mx-1"></div>
@@ -549,17 +628,55 @@ export default function ClassReports({ classId }: ClassReportsProps) {
                     {/* Chart */}
                     <Card className="p-6">
                         <h3 className="text-lg font-bold mb-4 text-gray-900 dark:text-gray-100">Desempenho da Turma</h3>
-                        <div className="h-64">
-                            <ResponsiveContainer width="100%" height="100%">
-                                <BarChart data={(data.studentStats || []).slice(0, 10)}> {/* Show top 10 for chart clarity */}
-                                    <CartesianGrid stroke="rgba(107,114,128,0.25)" strokeDasharray="3 3" vertical={false} />
-                                    <XAxis dataKey="name" tick={{ fontSize: 10, fill: "#9ca3af" }} interval={0} angle={-45} textAnchor="end" height={60} />
-                                    <YAxis tick={{ fill: "#9ca3af", fontSize: 12 }} />
-                                    <Tooltip contentStyle={{ backgroundColor: "var(--background)", borderColor: "#374151", borderRadius: "0.75rem", color: "var(--foreground)" }} />
-                                    <Bar dataKey="percentage" fill="#3b82f6" name="% Presença" radius={[4, 4, 0, 0]} />
-                                </BarChart>
-                            </ResponsiveContainer>
-                        </div>
+                        {(() => {
+                            const chartData = [...(data.studentStats || [])].sort((a, b) =>
+                                (a.name || "").localeCompare((b.name || ""), 'pt-BR')
+                            );
+                            const ROW_HEIGHT = 36;
+                            const MIN_HEIGHT = 300;
+                            const MAX_VISIBLE_HEIGHT = 480;
+                            const chartHeight = Math.max(chartData.length * ROW_HEIGHT, MIN_HEIGHT);
+                            const containerHeight = Math.min(chartHeight, MAX_VISIBLE_HEIGHT);
+                            const needsScroll = chartHeight > MAX_VISIBLE_HEIGHT;
+                            return (
+                                <div
+                                    className={needsScroll ? "overflow-y-auto" : ""}
+                                    style={{ height: `${containerHeight}px` }}
+                                >
+                                    <div style={{ height: `${chartHeight}px`, width: "100%" }}>
+                                        <ResponsiveContainer width="100%" height="100%">
+                                            <BarChart
+                                                data={chartData}
+                                                layout="vertical"
+                                                margin={{ top: 4, right: 24, bottom: 4, left: 8 }}
+                                            >
+                                                <CartesianGrid stroke="rgba(107,114,128,0.25)" strokeDasharray="3 3" horizontal={false} />
+                                                <XAxis
+                                                    type="number"
+                                                    domain={[0, 100]}
+                                                    tick={{ fill: "#9ca3af", fontSize: 11 }}
+                                                    tickFormatter={(v) => `${v}%`}
+                                                />
+                                                <YAxis
+                                                    type="category"
+                                                    dataKey="name"
+                                                    width={160}
+                                                    tick={{ fontSize: 11, fill: "#9ca3af" }}
+                                                    tickFormatter={(name: string) =>
+                                                        name && name.length > 22 ? name.slice(0, 20) + "…" : name
+                                                    }
+                                                />
+                                                <Tooltip
+                                                    contentStyle={{ backgroundColor: "var(--background)", borderColor: "#374151", borderRadius: "0.75rem", color: "var(--foreground)" }}
+                                                    formatter={(v) => [`${v}%`, "% Presença"]}
+                                                />
+                                                <Bar dataKey="percentage" fill="#3b82f6" name="% Presença" radius={[0, 4, 4, 0]} />
+                                            </BarChart>
+                                        </ResponsiveContainer>
+                                    </div>
+                                </div>
+                            );
+                        })()}
                     </Card>
 
                     {/* Table */}
