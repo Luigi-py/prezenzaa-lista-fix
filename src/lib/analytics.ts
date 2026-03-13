@@ -81,17 +81,19 @@ export class AnalyticsService {
             
             // Percentage Logic (consistency rule #2)
             // Occurred % = (Present / Occurred)
-            const percentageOccurred = totalSessionsOccurred > 0 
-                ? Math.round((presentCount / totalSessionsOccurred) * 100) 
+            const rawPercentageOccurred = totalSessionsOccurred > 0
+                ? Math.round((presentCount / totalSessionsOccurred) * 100)
                 : 100; // 100% if no sessions yet
+            const percentageOccurred = Math.min(100, Math.max(0, rawPercentageOccurred));
 
             // Projected % = (Configured - Real Absences) / Configured
             // If Configured is 0 or less than Occurred, use Occurred as baseline.
             const effectiveTotal = Math.max(totalClassesConfigured, totalSessionsOccurred);
             const projectedPresences = effectiveTotal - absences;
-            const percentageTotal = effectiveTotal > 0
+            const rawPercentageTotal = effectiveTotal > 0
                 ? Math.round((projectedPresences / effectiveTotal) * 100)
                 : percentageOccurred;
+            const percentageTotal = Math.min(100, Math.max(0, rawPercentageTotal));
 
             // Status Logic - BASED ON REAL ATTENDANCE (Occurred)
             // If we use projected, students get false sense of security early in semester.
@@ -128,7 +130,9 @@ export class AnalyticsService {
 
         // Class Overview
         const avgAttendance = studentStats.length > 0
-            ? Math.round(studentStats.reduce((acc, s) => acc + s.percentage, 0) / studentStats.length)
+            ? Math.min(100, Math.max(0, Math.round(
+                studentStats.reduce((acc, s) => acc + s.percentage, 0) / studentStats.length
+              )))
             : 0;
 
         return {
