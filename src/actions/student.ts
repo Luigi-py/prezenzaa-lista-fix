@@ -114,7 +114,7 @@ export async function getStudentData(userId: string) {
  * @param {string} userId - The student's user ID
  * @returns {Promise<Array<Object>>} List of materials
  */
-export async function updateStudentProfile(userId: string, data: { name?: string; email?: string; course?: string; phone?: string; profilePhoto?: string; notifications?: { email: boolean; whatsapp: boolean }; preferences?: { theme: string; language: string } }) {
+export async function updateStudentProfile(userId: string, data: { name?: string; email?: string; course?: string; phone?: string; profilePhoto?: string; notifications?: { email: boolean; whatsapp: boolean }; preferences?: { theme: string; language: string; twoFactorEnabled?: boolean } }) {
     try {
         const userRef = db.collection("users").doc(userId);
         const userDoc = await userRef.get();

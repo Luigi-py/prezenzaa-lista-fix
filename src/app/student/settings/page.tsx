@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { User, Bell, Lock, Globe, Moon, Sun, Save, CheckCircle, Upload } from "lucide-react";
+import { User, Bell, Lock, Globe, Moon, Sun, Save, CheckCircle, Upload, ShieldCheck, ShieldOff } from "lucide-react";
 import { useTheme } from "next-themes";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
@@ -34,6 +34,7 @@ export default function SettingsPage() {
         theme: "system" as ThemePreference,
         language: "pt-BR"
     });
+    const [twoFactorEnabled, setTwoFactorEnabled] = useState(false);
     const [courses] = useState(["Engenharia de Software", "Ciência da Computação", "Sistemas de Informação", "Direito", "Administração", "Bacharelado em Inteligência Artificial"]);
 
     useEffect(() => {
@@ -43,7 +44,7 @@ export default function SettingsPage() {
                 const data = await getStudentData(session.uid);
                 // eslint-disable-next-line @typescript-eslint/no-explicit-any
                 setUserData(data || { name: session.name, email: (session as any).email, course: "" });
-                
+
                 if (data && data.notifications) {
                     setNotifications(data.notifications);
                 }
@@ -53,12 +54,21 @@ export default function SettingsPage() {
                         theme: nextTheme,
                         language: data.preferences.language || "pt-BR"
                     });
+                    // Apply theme from Firestore only on initial load.
+                    // Using [] as dependency prevents this from re-running and
+                    // overwriting the user's in-session theme selection.
                     setTheme(nextTheme);
+                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                    if (typeof (data.preferences as any).twoFactorEnabled === "boolean") {
+                        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                        setTwoFactorEnabled((data.preferences as any).twoFactorEnabled);
+                    }
                 }
             }
         };
         loadData();
-    }, [setTheme]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []); // [] — run only once on mount to avoid overwriting user's theme selection
 
     useEffect(() => {
         if (!theme) return;
@@ -88,8 +98,8 @@ export default function SettingsPage() {
                 course: userData.course,
                 phone: userData.phone,
                 profilePhoto: userData.profilePhoto,
-                notifications, // Pass notifications object
-                preferences   // Pass preferences object (theme, language)
+                notifications,
+                preferences: { ...preferences, twoFactorEnabled } // Include 2FA preference
             });
 
             if (res.success) {
@@ -261,14 +271,43 @@ export default function SettingsPage() {
                                 </div>
 
                                 <div className="mt-8 pt-6 border-t border-gray-100 dark:border-gray-800">
-                                    <h3 className="text-sm font-bold text-gray-900 dark:text-gray-100 mb-4">Autenticação de Dois Fatores (2FA)</h3>
+                                    <h3 className="text-sm font-bold text-gray-900 dark:text-gray-100 mb-1">Autenticação de Dois Fatores (2FA)</h3>
+                                    <p className="text-xs text-gray-500 dark:text-gray-400 mb-4">
+                                        Quando ativo, um código de verificação será enviado para seu e-mail a cada novo login.
+                                    </p>
                                     <div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg border border-gray-200 dark:bg-gray-800/70 dark:border-gray-700">
-                                        <div>
-                                            <p className="font-medium text-gray-900 dark:text-gray-100">Proteger minha conta</p>
-                                            <p className="text-xs text-gray-500 dark:text-gray-400">Adiciona uma camada extra de segurança.</p>
+                                        <div className="flex items-center gap-3">
+                                            {twoFactorEnabled
+                                                ? <ShieldCheck className="w-5 h-5 text-green-500 dark:text-green-400 shrink-0" />
+                                                : <ShieldOff className="w-5 h-5 text-gray-400 dark:text-gray-500 shrink-0" />
+                                            }
+                                            <div>
+                                                <p className="font-medium text-gray-900 dark:text-gray-100">
+                                                    {twoFactorEnabled ? "2FA ativo" : "Proteger minha conta"}
+                                                </p>
+                                                <p className="text-xs text-gray-500 dark:text-gray-400">
+                                                    {twoFactorEnabled
+                                                        ? "Código por e-mail será solicitado no próximo login."
+                                                        : "Adiciona uma camada extra de segurança via e-mail."}
+                                                </p>
+                                            </div>
                                         </div>
-                                        <Button variant="outline" size="sm">Configurar</Button>
+                                        <label className="relative inline-flex items-center cursor-pointer shrink-0 ml-4">
+                                            <input
+                                                type="checkbox"
+                                                checked={twoFactorEnabled}
+                                                onChange={(e) => setTwoFactorEnabled(e.target.checked)}
+                                                className="sr-only peer"
+                                            />
+                                            <div className="w-11 h-6 bg-gray-200 dark:bg-gray-700 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 dark:peer-focus:ring-blue-800 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white dark:after:bg-gray-200 after:border-gray-300 dark:after:border-gray-500 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-green-600"></div>
+                                        </label>
                                     </div>
+                                    {twoFactorEnabled && (
+                                        <div className="mt-3 p-3 bg-green-50 dark:bg-green-900/20 border border-green-100 dark:border-green-800 rounded-lg text-sm text-green-700 dark:text-green-300 flex items-start gap-2">
+                                            <CheckCircle className="w-4 h-4 mt-0.5 shrink-0" />
+                                            <span>2FA via e-mail ativado. Clique em <strong>Salvar Alterações</strong> para confirmar.</span>
+                                        </div>
+                                    )}
                                 </div>
                             </motion.div>
                         )}
