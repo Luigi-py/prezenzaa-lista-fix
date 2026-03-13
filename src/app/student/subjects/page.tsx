@@ -138,15 +138,15 @@ export default function SubjectsPage() {
         <div className="space-y-6">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
-                    <h1 className="text-2xl font-bold text-gray-900">Minhas Disciplinas</h1>
-                    <p className="text-gray-500">Gerencie suas matrículas e acompanhe o cronograma.</p>
+                    <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">Minhas Disciplinas</h1>
+                    <p className="text-gray-500 dark:text-gray-400">Gerencie suas matrículas e acompanhe o cronograma.</p>
                 </div>
-                
+
                 <div className="flex gap-2">
-                    <select 
+                    <select
                         value={filterStatus}
                         onChange={(e) => setFilterStatus(e.target.value as any)}
-                        className="bg-white border border-gray-200 text-gray-700 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block p-2.5"
+                        className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block p-2.5"
                     >
                         <option value="all">Todos os Status</option>
                         <option value="active">Em Curso</option>
@@ -175,15 +175,15 @@ export default function SubjectsPage() {
                     ))}
                 </div>
             ) : error ? (
-                <div className="text-center py-12 bg-red-50 rounded-xl border border-red-100">
+                <div className="text-center py-12 bg-red-50 dark:bg-red-900/20 rounded-xl border border-red-100 dark:border-red-800">
                     <AlertCircle className="w-12 h-12 mx-auto text-red-400 mb-2" />
-                    <p className="text-red-600">{error}</p>
-                    <button onClick={fetchSubjects} className="mt-4 text-blue-600 hover:underline">Tentar novamente</button>
+                    <p className="text-red-600 dark:text-red-400">{error}</p>
+                    <button onClick={fetchSubjects} className="mt-4 text-blue-600 dark:text-blue-400 hover:underline">Tentar novamente</button>
                 </div>
             ) : filteredSubjects.length === 0 ? (
-                <div className="text-center py-12 bg-gray-50 rounded-xl border border-dashed border-gray-200">
-                    <BookOpen className="w-12 h-12 mx-auto text-gray-300 mb-2" />
-                    <p className="text-gray-500">Nenhuma disciplina encontrada.</p>
+                <div className="text-center py-12 bg-gray-50 dark:bg-gray-800/50 rounded-xl border border-dashed border-gray-200 dark:border-gray-700">
+                    <BookOpen className="w-12 h-12 mx-auto text-gray-300 dark:text-gray-600 mb-2" />
+                    <p className="text-gray-500 dark:text-gray-400">Nenhuma disciplina encontrada.</p>
                 </div>
             ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -197,23 +197,23 @@ export default function SubjectsPage() {
                             <Card className="h-full hover:shadow-md transition-shadow border-l-4 border-l-blue-500 overflow-hidden flex flex-col">
                                 <div className="p-5 space-y-4 flex-1">
                                     <div className="flex justify-between items-start">
-                                        <div className="p-2 bg-blue-50 rounded-lg text-blue-600">
+                                        <div className="p-2 bg-blue-50 dark:bg-blue-900/30 rounded-lg text-blue-600 dark:text-blue-400">
                                             <BookOpen className="w-6 h-6" />
                                         </div>
                                         <span className={`px-2 py-1 text-xs font-bold rounded-full ${
-                                            subject.status === 'active' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600'
+                                            subject.status === 'active' ? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400' : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-400'
                                         }`}>
                                             {subject.status === 'active' ? 'Em Curso' : 'Arquivado'}
                                         </span>
                                     </div>
-                                    
+
                                     <div>
-                                        <h3 className="font-bold text-lg text-gray-900 line-clamp-1">{subject.name}</h3>
-                                        <p className="text-sm text-gray-500">ID: {subject.id}</p>
+                                        <h3 className="font-bold text-lg text-gray-900 dark:text-gray-100 line-clamp-1">{subject.name}</h3>
+                                        <p className="text-sm text-gray-500 dark:text-gray-400">ID: {subject.id}</p>
                                     </div>
 
-                                    <div className="space-y-2 pt-2 border-t border-gray-100">
-                                        <div className="flex items-center text-[14px] text-[#666666] group relative cursor-help w-fit">
+                                    <div className="space-y-2 pt-2 border-t border-gray-100 dark:border-gray-700">
+                                        <div className="flex items-center text-[14px] text-[#666666] dark:text-gray-400 group relative cursor-help w-fit">
                                             <User className="w-4 h-4 mr-2 text-gray-400" />
                                             <span className="truncate max-w-[200px]">
                                                 {subject.teacherName.startsWith("Professor") ? subject.teacherName : `Professor: ${subject.teacherName}`}
@@ -225,8 +225,8 @@ export default function SubjectsPage() {
                                                 <div className="absolute top-full left-4 -mt-1 border-4 border-transparent border-t-gray-800"></div>
                                             </div>
                                         </div>
-                                        <div className="flex items-center text-sm text-gray-600">
-                                            <Clock className="w-4 h-4 mr-2 text-gray-400" />
+                                        <div className="flex items-center text-sm text-gray-600 dark:text-gray-400">
+                                            <Clock className="w-4 h-4 mr-2 text-gray-400 dark:text-gray-500" />
                                             {subject.schedule === "não cadastrado" ? (
                                                 <span className="text-red-500 italic">Horário não cadastrado</span>
                                             ) : (
@@ -236,9 +236,9 @@ export default function SubjectsPage() {
                                     </div>
                                 </div>
                                 <div className="p-5 pt-0 mt-auto">
-                                    <button 
+                                    <button
                                         onClick={() => fetchDetails(subject.id)}
-                                        className="w-full py-2 text-sm font-medium text-blue-600 bg-blue-50 rounded-lg hover:bg-blue-100 transition-colors"
+                                        className="w-full py-2 text-sm font-medium text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/20 rounded-lg hover:bg-blue-100 dark:hover:bg-blue-900/40 transition-colors"
                                     >
                                         Ver Detalhes
                                     </button>
@@ -253,15 +253,15 @@ export default function SubjectsPage() {
             <AnimatePresence>
                 {selectedSubjectId && (
                     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-                        <motion.div 
+                        <motion.div
                             initial={{ opacity: 0, scale: 0.95 }}
                             animate={{ opacity: 1, scale: 1 }}
                             exit={{ opacity: 0, scale: 0.95 }}
-                            className="bg-white rounded-xl shadow-xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col"
+                            className="bg-white dark:bg-gray-900 rounded-xl shadow-xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col"
                         >
-                            <div className="p-6 border-b flex justify-between items-center bg-gray-50">
-                                <h2 className="text-xl font-bold text-gray-900">Detalhes da Disciplina</h2>
-                                <button onClick={() => setSelectedSubjectId(null)} className="text-gray-400 hover:text-gray-600">
+                            <div className="p-6 border-b dark:border-gray-700 flex justify-between items-center bg-gray-50 dark:bg-gray-800">
+                                <h2 className="text-xl font-bold text-gray-900 dark:text-gray-100">Detalhes da Disciplina</h2>
+                                <button onClick={() => setSelectedSubjectId(null)} className="text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300">
                                     <X className="w-6 h-6" />
                                 </button>
                             </div>
@@ -278,9 +278,9 @@ export default function SubjectsPage() {
                                 ) : (
                                     <div className="space-y-6">
                                         {/* Header Info */}
-                                        <div className="bg-blue-50 p-4 rounded-xl border border-blue-100">
-                                            <h3 className="text-lg font-bold text-blue-900 mb-1">{details.name}</h3>
-                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-sm text-blue-800">
+                                        <div className="bg-blue-50 dark:bg-blue-900/20 p-4 rounded-xl border border-blue-100 dark:border-blue-800">
+                                            <h3 className="text-lg font-bold text-blue-900 dark:text-blue-300 mb-1">{details.name}</h3>
+                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-sm text-blue-800 dark:text-blue-300">
                                                 <div className="flex items-center">
                                                     <User className="w-4 h-4 mr-2 opacity-70" /> {details.teacherName}
                                                 </div>
@@ -298,8 +298,8 @@ export default function SubjectsPage() {
 
                                         {/* Description */}
                                         <div>
-                                            <h4 className="text-sm font-bold text-gray-900 uppercase tracking-wide mb-2 border-b pb-1">Descrição</h4>
-                                            <p className="text-gray-700 leading-relaxed whitespace-pre-wrap mb-4">{details.description}</p>
+                                            <h4 className="text-sm font-bold text-gray-900 dark:text-gray-200 uppercase tracking-wide mb-2 border-b dark:border-gray-700 pb-1">Descrição</h4>
+                                            <p className="text-gray-700 dark:text-gray-300 leading-relaxed whitespace-pre-wrap mb-4">{details.description}</p>
                                             
                                             {details.syllabusUrl && (
                                                 <a 
@@ -317,10 +317,10 @@ export default function SubjectsPage() {
                                 )}
                             </div>
                             
-                            <div className="p-4 border-t bg-gray-50 flex justify-end">
-                                <button 
+                            <div className="p-4 border-t dark:border-gray-700 bg-gray-50 dark:bg-gray-800 flex justify-end">
+                                <button
                                     onClick={() => setSelectedSubjectId(null)}
-                                    className="px-4 py-2 bg-gray-200 text-gray-800 rounded-lg hover:bg-gray-300 font-medium"
+                                    className="px-4 py-2 bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-200 rounded-lg hover:bg-gray-300 dark:hover:bg-gray-600 font-medium"
                                 >
                                     Fechar
                                 </button>

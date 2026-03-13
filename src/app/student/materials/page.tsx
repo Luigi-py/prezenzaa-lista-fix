@@ -86,15 +86,15 @@ export default function MaterialsPage() {
         <div className="space-y-6">
             <div className="flex flex-col md:flex-row justify-between items-center gap-4">
                 <div>
-                    <h1 className="text-2xl font-bold text-gray-900">Materiais Didáticos</h1>
-                    <p className="text-gray-500">Acesse e baixe conteúdos de suas aulas.</p>
+                    <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">Materiais Didáticos</h1>
+                    <p className="text-gray-500 dark:text-gray-400">Acesse e baixe conteúdos de suas aulas.</p>
                 </div>
                 
                 <div className="flex gap-2 w-full md:w-auto">
                     <select 
                         value={filterType}
                         onChange={(e) => setFilterType(e.target.value as any)}
-                        className="bg-white border border-gray-200 text-gray-700 text-sm rounded-lg p-2.5"
+                        className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 text-sm rounded-lg p-2.5"
                     >
                         <option value="all">Todos os Tipos</option>
                         <option value="pdf">PDFs</option>
@@ -123,9 +123,9 @@ export default function MaterialsPage() {
                     ))}
                 </div>
             ) : filteredMaterials.length === 0 ? (
-                <div className="text-center py-12 bg-gray-50 rounded-xl border border-dashed border-gray-200">
-                    <FileText className="w-12 h-12 mx-auto text-gray-300 mb-2" />
-                    <p className="text-gray-500">Nenhum material encontrado.</p>
+                <div className="text-center py-12 bg-gray-50 dark:bg-gray-800/50 rounded-xl border border-dashed border-gray-200 dark:border-gray-700">
+                    <FileText className="w-12 h-12 mx-auto text-gray-300 dark:text-gray-600 mb-2" />
+                    <p className="text-gray-500 dark:text-gray-400">Nenhum material encontrado.</p>
                 </div>
             ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -139,21 +139,21 @@ export default function MaterialsPage() {
                             <Card className="h-full hover:shadow-md transition-shadow group relative overflow-hidden">
                                 <div className="p-5 flex flex-col h-full">
                                     <div className="flex justify-between items-start mb-4">
-                                        <div className="p-3 bg-gray-50 rounded-lg">
+                                        <div className="p-3 bg-gray-50 dark:bg-gray-800 rounded-lg">
                                             {getIcon(mat.type)}
                                         </div>
-                                        <span className="text-xs font-medium text-gray-400 bg-gray-100 px-2 py-1 rounded">
+                                        <span className="text-xs font-medium text-gray-400 dark:text-gray-500 bg-gray-100 dark:bg-gray-700 px-2 py-1 rounded">
                                             {mat.type.toUpperCase()}
                                         </span>
                                     </div>
                                     
                                     <div className="flex-1">
-                                        <h3 className="font-bold text-gray-900 line-clamp-2 mb-1" title={mat.title}>{mat.title}</h3>
-                                        <p className="text-sm text-gray-500 line-clamp-1">{mat.className}</p>
+                                        <h3 className="font-bold text-gray-900 dark:text-gray-100 line-clamp-2 mb-1" title={mat.title}>{mat.title}</h3>
+                                        <p className="text-sm text-gray-500 dark:text-gray-400 line-clamp-1">{mat.className}</p>
                                     </div>
 
-                                    <div className="mt-4 pt-4 border-t border-gray-100 flex items-center justify-between">
-                                        <span className="text-xs text-gray-400">{new Date(mat.classDate).toLocaleDateString()}</span>
+                                    <div className="mt-4 pt-4 border-t border-gray-100 dark:border-gray-700 flex items-center justify-between">
+                                        <span className="text-xs text-gray-400 dark:text-gray-500">{new Date(mat.classDate).toLocaleDateString()}</span>
                                         
                                         <div className="flex items-center gap-2">
                                             {/* Rule 1: Files published via URL are displayed in integrated viewer (new tab) without direct download option (unless PDF) */}
@@ -161,7 +161,7 @@ export default function MaterialsPage() {
                                                 href={mat.url} 
                                                 target="_blank" 
                                                 rel="noopener noreferrer" 
-                                                className="px-3 py-1.5 text-xs font-medium text-blue-600 bg-blue-50 rounded-lg hover:bg-blue-100 transition-colors"
+                                                className="px-3 py-1.5 text-xs font-medium text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/20 rounded-lg hover:bg-blue-100 dark:hover:bg-blue-900/40 transition-colors"
                                             >
                                                 Visualizar
                                             </a>
@@ -171,7 +171,7 @@ export default function MaterialsPage() {
                                                 <button 
                                                     onClick={() => handleDownload(mat.id)}
                                                     disabled={downloading === mat.id}
-                                                    className="p-2 text-gray-400 hover:text-gray-600 rounded-lg hover:bg-gray-100 relative"
+                                                    className="p-2 text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 relative"
                                                     title="Download (PDF)"
                                                 >
                                                     {downloading === mat.id ? (

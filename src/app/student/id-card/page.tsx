@@ -97,30 +97,102 @@ export default function IDCardPage() {
       }
   };
 
+  /** Convert an external URL to a base64 data URL to bypass CORS on html2canvas */
+  const toBase64 = (url: string): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => {
+        const c = document.createElement("canvas");
+        c.width = img.naturalWidth;
+        c.height = img.naturalHeight;
+        c.getContext("2d")!.drawImage(img, 0, 0);
+        resolve(c.toDataURL("image/png"));
+      };
+      img.onerror = reject;
+      img.src = url + (url.includes("?") ? "&" : "?") + "_nocache=" + Date.now();
+    });
+
   const handleDownload = async () => {
     if (!cardRef.current) return;
-    
+
     try {
+      // Pre-convert the external logo to base64 so html2canvas can draw it
+      const logoImg = cardRef.current.querySelector<HTMLImageElement>("img[data-logo]");
+      if (logoImg && logoImg.src.startsWith("http")) {
+        try {
+          logoImg.src = await toBase64(logoImg.src);
+        } catch {
+          // If conversion fails, continue anyway
+        }
+      }
+
       const canvas = await html2canvas(cardRef.current, {
-        scale: 3, // Higher quality for print/high-dpi
+        scale: 3,
         backgroundColor: null,
-        useCORS: true, 
+        useCORS: true,
+        allowTaint: false,
         logging: false,
       });
-      
-      const link = document.createElement("a");
-      link.download = `prezenzaa-id-${userData?.matricula}.png`;
-      link.href = canvas.toDataURL("image/png", 1.0);
-      link.click();
+
+      canvas.toBlob((blob) => {
+        if (!blob) { addToast("Erro ao gerar imagem.", "error"); return; }
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.download = `prezenzaa-id-${userData?.matricula}.png`;
+        link.href = url;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+      }, "image/png", 1.0);
     } catch (err) {
       console.error("Export failed", err);
       addToast("Erro ao baixar imagem. Tente novamente.", "error");
     }
   };
 
+  const handleShare = async () => {
+    if (!cardRef.current) return;
+
+    try {
+      const canvas = await html2canvas(cardRef.current, {
+        scale: 2,
+        backgroundColor: null,
+        useCORS: true,
+        allowTaint: false,
+        logging: false,
+      });
+
+      canvas.toBlob(async (blob) => {
+        if (!blob) { addToast("Erro ao gerar imagem.", "error"); return; }
+
+        const file = new File([blob], `prezenzaa-id-${userData?.matricula}.png`, { type: "image/png" });
+
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({
+            title: "Carteirinha Prezenzaa",
+            text: `Minha carteirinha de estudante — ${userData?.name}`,
+            files: [file],
+          });
+        } else {
+          // Fallback: download the file
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement("a");
+          link.download = `prezenzaa-id-${userData?.matricula}.png`;
+          link.href = url;
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(url), 5000);
+          addToast("Compartilhamento não suportado. Imagem baixada.", "info");
+        }
+      }, "image/png", 1.0);
+    } catch (err) {
+      console.error("Share failed", err);
+      addToast("Erro ao compartilhar. Tente novamente.", "error");
+    }
+  };
+
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-screen bg-gray-100">
+      <div className="flex items-center justify-center min-h-screen bg-gray-100 dark:bg-gray-950">
         <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
       </div>
     );
@@ -144,12 +216,12 @@ export default function IDCardPage() {
       .toUpperCase();
 
   return (
-    <div className="p-4 min-h-screen bg-gray-100 flex flex-col">
+    <div className="p-4 min-h-screen bg-gray-100 dark:bg-gray-950 flex flex-col">
       <header className="flex items-center mb-6">
-        <button onClick={() => router.back()} className="p-2 hover:bg-gray-200 rounded-full">
-          <ArrowLeft className="w-5 h-5 text-gray-700" />
+        <button onClick={() => router.back()} className="p-2 hover:bg-gray-200 dark:hover:bg-gray-800 rounded-full">
+          <ArrowLeft className="w-5 h-5 text-gray-700 dark:text-gray-300" />
         </button>
-        <h1 className="ml-4 text-xl font-bold text-gray-900">Carteirinha Digital</h1>
+        <h1 className="ml-4 text-xl font-bold text-gray-900 dark:text-gray-100">Carteirinha Digital</h1>
       </header>
 
       <div className="flex-1 flex flex-col items-center justify-center mb-8 gap-6">
@@ -226,10 +298,12 @@ export default function IDCardPage() {
                 ) : <div></div>}
                 
                 <div className="flex items-center gap-2 opacity-90">
-                     <img 
-                        src="https://ww2.inf.ufg.br/files/uploads/INF-03.png" 
-                        alt="INF UFG" 
-                        className="h-20 object-contain filter brightness-0 invert" 
+                     <img
+                        src="https://ww2.inf.ufg.br/files/uploads/INF-03.png"
+                        alt="INF UFG"
+                        data-logo="true"
+                        crossOrigin="anonymous"
+                        className="h-20 object-contain filter brightness-0 invert"
                      />
                      <span className="font-bold text-sm tracking-tighter text-white/80">Prezenzaa</span>
                 </div>
@@ -237,7 +311,7 @@ export default function IDCardPage() {
           </div>
         </div>
 
-        <div className="text-center text-sm text-gray-500 max-w-xs">
+        <div className="text-center text-sm text-gray-500 dark:text-gray-400 max-w-xs">
             <p>Toque na foto para alterar.</p>
             <p className="text-xs mt-1">Formatos: JPG, PNG, WEBP (Máx 2MB)</p>
         </div>
@@ -248,7 +322,7 @@ export default function IDCardPage() {
           <Download className="w-4 h-4 mr-2" />
           Baixar Carteirinha (HD)
         </Button>
-        <Button variant="outline" className="w-full">
+        <Button variant="outline" onClick={handleShare} className="w-full">
           <Share2 className="w-4 h-4 mr-2" />
           Compartilhar
         </Button>

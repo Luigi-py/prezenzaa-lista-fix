@@ -93,10 +93,10 @@ export default function GradesPage() {
         <div className="space-y-8 p-4 md:p-0">
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                 <div>
-                    <h1 className="text-2xl font-bold text-gray-900">Boletim Acadêmico</h1>
-                    <p className="text-gray-500">Acompanhe seu desempenho detalhado por disciplina.</p>
+                    <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">Boletim Acadêmico</h1>
+                    <p className="text-gray-500 dark:text-gray-400">Acompanhe seu desempenho detalhado por disciplina.</p>
                 </div>
-                <button className="flex items-center px-4 py-2 bg-white border border-gray-200 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-50 shadow-sm transition-colors">
+                <button className="flex items-center px-4 py-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 shadow-sm transition-colors">
                     <Download className="w-4 h-4 mr-2" /> Exportar PDF
                 </button>
             </div>
@@ -106,10 +106,10 @@ export default function GradesPage() {
                 <Card className="p-6 border-l-4 border-l-blue-500 shadow-sm">
                     <div className="flex justify-between items-start">
                         <div>
-                            <p className="text-sm font-medium text-gray-500">Média Geral</p>
-                            <h3 className="text-3xl font-bold text-gray-900 mt-2">{globalAverage}</h3>
+                            <p className="text-sm font-medium text-gray-500 dark:text-gray-400">Média Geral</p>
+                            <h3 className="text-3xl font-bold text-gray-900 dark:text-gray-100 mt-2">{globalAverage}</h3>
                         </div>
-                        <div className="p-3 bg-blue-50 rounded-lg text-blue-600">
+                        <div className="p-3 bg-blue-50 dark:bg-blue-900/30 rounded-lg text-blue-600 dark:text-blue-400">
                             <TrendingUp className="w-6 h-6" />
                         </div>
                     </div>
@@ -118,10 +118,10 @@ export default function GradesPage() {
                 <Card className="p-6 border-l-4 border-l-green-500 shadow-sm">
                     <div className="flex justify-between items-start">
                         <div>
-                            <p className="text-sm font-medium text-gray-500">Créditos</p>
-                            <h3 className="text-3xl font-bold text-gray-900 mt-2">{totalCredits}</h3>
+                            <p className="text-sm font-medium text-gray-500 dark:text-gray-400">Créditos</p>
+                            <h3 className="text-3xl font-bold text-gray-900 dark:text-gray-100 mt-2">{totalCredits}</h3>
                         </div>
-                        <div className="p-3 bg-green-50 rounded-lg text-green-600">
+                        <div className="p-3 bg-green-50 dark:bg-green-900/30 rounded-lg text-green-600 dark:text-green-400">
                             <GraduationCap className="w-6 h-6" />
                         </div>
                     </div>
@@ -130,24 +130,24 @@ export default function GradesPage() {
                 <Card className={`p-6 border-l-4 shadow-sm ${riskCount > 0 ? 'border-l-red-500' : 'border-l-gray-300'}`}>
                     <div className="flex justify-between items-start">
                         <div>
-                            <p className="text-sm font-medium text-gray-500">Atenção</p>
-                            <h3 className={`text-3xl font-bold mt-2 ${riskCount > 0 ? 'text-red-600' : 'text-gray-900'}`}>{riskCount}</h3>
+                            <p className="text-sm font-medium text-gray-500 dark:text-gray-400">Atenção</p>
+                            <h3 className={`text-3xl font-bold mt-2 ${riskCount > 0 ? 'text-red-600' : 'text-gray-900 dark:text-gray-100'}`}>{riskCount}</h3>
                         </div>
-                        <div className={`p-3 rounded-lg ${riskCount > 0 ? 'bg-red-50 text-red-600' : 'bg-gray-100 text-gray-400'}`}>
+                        <div className={`p-3 rounded-lg ${riskCount > 0 ? 'bg-red-50 dark:bg-red-900/30 text-red-600' : 'bg-gray-100 dark:bg-gray-700 text-gray-400'}`}>
                             <AlertTriangle className="w-6 h-6" />
                         </div>
                     </div>
-                    <p className="text-xs text-gray-500 mt-2">{riskCount > 0 ? "Disciplinas em risco" : "Situação regular"}</p>
+                    <p className="text-xs text-gray-500 dark:text-gray-400 mt-2">{riskCount > 0 ? "Disciplinas em risco" : "Situação regular"}</p>
                 </Card>
             </div>
 
             {/* Subjects List */}
             <div className="space-y-4">
                 {summaries.length === 0 ? (
-                        <div className="text-center py-16 bg-white rounded-xl border border-dashed border-gray-300 shadow-sm">
+                        <div className="text-center py-16 bg-white dark:bg-gray-900 rounded-xl border border-dashed border-gray-300 dark:border-gray-700 shadow-sm">
                         <GraduationCap className="w-12 h-12 mx-auto text-gray-400 mb-3" />
-                        <h3 className="text-lg font-medium text-gray-900">Nenhuma nota disponível</h3>
-                        <p className="text-gray-500">As notas serão exibidas aqui assim que forem lançadas.</p>
+                        <h3 className="text-lg font-medium text-gray-900 dark:text-gray-100">Nenhuma nota disponível</h3>
+                        <p className="text-gray-500 dark:text-gray-400">As notas serão exibidas aqui assim que forem lançadas.</p>
                     </div>
                 ) : summaries.map((summary) => (
                     <Card key={summary.subjectId} className="overflow-hidden transition-all hover:shadow-md border border-gray-200">
@@ -161,12 +161,12 @@ export default function GradesPage() {
                         >
                             <div className="flex-1 w-full md:w-auto">
                                 <div className="flex items-center gap-3">
-                                    <h3 className="text-lg font-bold text-gray-900 group-hover:text-blue-600 transition-colors">{summary.subjectName}</h3>
+                                    <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">{summary.subjectName}</h3>
                                     <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${!summary.isConcluded ? 'text-blue-700 bg-blue-100 border-blue-200' : getStatusColor(summary.status)}`}>
                                         {summary.isConcluded ? summary.status : "Cursando"}
                                     </span>
                                 </div>
-                                <p className="text-sm text-gray-500 mt-1 flex items-center gap-2">
+                                <p className="text-sm text-gray-500 dark:text-gray-400 mt-1 flex items-center gap-2">
                                     <span>Prof. {summary.teacherName || "Não informado"}</span>
                                     <span className="w-1 h-1 bg-gray-300 rounded-full"></span>
                                     <span className={`${summary.attendance < 75 ? 'text-red-600 font-medium' : ''}`}>Freq: {summary.attendance}%</span>
@@ -175,15 +175,15 @@ export default function GradesPage() {
 
                             <div className="flex items-center gap-6 mt-4 md:mt-0 w-full md:w-auto justify-between md:justify-end">
                                 <div className="text-right">
-                                    <span className="block text-xs text-gray-500 uppercase font-bold tracking-wider">Média Final</span>
+                                    <span className="block text-xs text-gray-500 dark:text-gray-400 uppercase font-bold tracking-wider">Média Final</span>
                                     <span className={`text-2xl font-bold ${
-                                        summary.average >= 6 ? 'text-gray-900' : 'text-red-600'
+                                        summary.average >= 6 ? 'text-gray-900 dark:text-gray-100' : 'text-red-600'
                                     }`}>
                                         {summary.average.toFixed(1)}
                                     </span>
                                 </div>
 
-                                <div className="text-gray-400 group-hover:text-gray-600 transition-colors p-2 bg-gray-50 rounded-full">
+                                <div className="text-gray-400 group-hover:text-gray-600 dark:group-hover:text-gray-300 transition-colors p-2 bg-gray-50 dark:bg-gray-800 rounded-full">
                                     {expandedSubject === summary.subjectId ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
                                 </div>
                             </div>
@@ -195,19 +195,19 @@ export default function GradesPage() {
                                     initial={{ height: 0, opacity: 0 }}
                                     animate={{ height: "auto", opacity: 1 }}
                                     exit={{ height: 0, opacity: 0 }}
-                                    className="bg-gray-50/50 border-t border-gray-200"
+                                    className="bg-gray-50/50 dark:bg-gray-800/50 border-t border-gray-200 dark:border-gray-700"
                                 >
                                     <div className="p-6">
                                         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
                                             <div className="lg:col-span-2">
-                                                <h4 className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-4">Detalhamento das Avaliações</h4>
+                                                <h4 className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-4">Detalhamento das Avaliações</h4>
                                                 
                                                 {summary.grades.length === 0 ? (
-                                                    <p className="text-sm text-gray-500 italic">Nenhuma avaliação registrada.</p>
+                                                    <p className="text-sm text-gray-500 dark:text-gray-400 italic">Nenhuma avaliação registrada.</p>
                                                 ) : (
-                                                    <div className="overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm">
+                                                    <div className="overflow-hidden rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-sm">
                                                         <table className="w-full text-sm text-left">
-                                                            <thead className="text-xs text-gray-500 uppercase bg-gray-50 border-b border-gray-200">
+                                                            <thead className="text-xs text-gray-500 dark:text-gray-400 uppercase bg-gray-50 dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700">
                                                                 <tr>
                                                                     <th className="px-4 py-3 font-semibold">Avaliação</th>
                                                                     <th className="px-4 py-3 font-semibold">Bimestre</th>
@@ -217,21 +217,21 @@ export default function GradesPage() {
                                                                     <th className="px-4 py-3 font-semibold text-center w-10">Obs</th>
                                                                 </tr>
                                                             </thead>
-                                                            <tbody className="divide-y divide-gray-100">
+                                                            <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
                                                                 {summary.grades.map((grade) => (
-                                                                    <tr key={grade.id} className="hover:bg-gray-50/50 transition-colors">
-                                                                        <td className="px-4 py-3 font-medium text-gray-900">{grade.type}</td>
-                                                                        <td className="px-4 py-3 text-gray-500">{grade.term || "-"}</td>
-                                                                        <td className="px-4 py-3 text-gray-500">{new Date(grade.date).toLocaleDateString()}</td>
-                                                                        <td className="px-4 py-3 text-gray-500 text-center">{grade.weight}</td>
-                                                                        <td className={`px-4 py-3 text-right font-bold ${grade.value >= 6 ? 'text-gray-900' : 'text-red-600'}`}>
+                                                                    <tr key={grade.id} className="hover:bg-gray-50/50 dark:hover:bg-gray-800/50 transition-colors">
+                                                                        <td className="px-4 py-3 font-medium text-gray-900 dark:text-gray-100">{grade.type}</td>
+                                                                        <td className="px-4 py-3 text-gray-500 dark:text-gray-400">{grade.term || "-"}</td>
+                                                                        <td className="px-4 py-3 text-gray-500 dark:text-gray-400">{new Date(grade.date).toLocaleDateString()}</td>
+                                                                        <td className="px-4 py-3 text-gray-500 dark:text-gray-400 text-center">{grade.weight}</td>
+                                                                        <td className={`px-4 py-3 text-right font-bold ${grade.value >= 6 ? 'text-gray-900 dark:text-gray-100' : 'text-red-600'}`}>
                                                                             {grade.value.toFixed(1)}
                                                                         </td>
                                                                         <td className="px-4 py-3 text-center">
                                                                             {grade.observation && (
                                                                                 <Tooltip.Root>
                                                                                     <Tooltip.Trigger asChild>
-                                                                                        <button className="text-gray-400 hover:text-blue-600 transition-colors">
+                                                                                        <button className="text-gray-400 dark:text-gray-500 hover:text-blue-600 dark:hover:text-blue-400 transition-colors">
                                                                                             <Info className="w-4 h-4" />
                                                                                         </button>
                                                                                     </Tooltip.Trigger>
@@ -253,20 +253,20 @@ export default function GradesPage() {
                                             </div>
 
                                             <div>
-                                                <h4 className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-4">Resumo da Disciplina</h4>
-                                                <div className="bg-white p-4 rounded-lg border border-gray-200 shadow-sm space-y-4">
+                                                <h4 className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-4">Resumo da Disciplina</h4>
+                                                <div className="bg-white dark:bg-gray-900 p-4 rounded-lg border border-gray-200 dark:border-gray-700 shadow-sm space-y-4">
                                                     <div>
-                                                        <span className="text-xs text-gray-500 block">Total de Aulas</span>
-                                                        <span className="text-sm font-medium text-gray-900">{summary.totalClasses}</span>
+                                                        <span className="text-xs text-gray-500 dark:text-gray-400 block">Total de Aulas</span>
+                                                        <span className="text-sm font-medium text-gray-900 dark:text-gray-100">{summary.totalClasses}</span>
                                                     </div>
                                                     <div>
-                                                        <span className="text-xs text-gray-500 block">Faltas</span>
-                                                        <span className={`text-sm font-medium ${summary.absences > (summary.totalClasses * 0.25) ? 'text-red-600' : 'text-gray-900'}`}>
+                                                        <span className="text-xs text-gray-500 dark:text-gray-400 block">Faltas</span>
+                                                        <span className={`text-sm font-medium ${summary.absences > (summary.totalClasses * 0.25) ? 'text-red-600' : 'text-gray-900 dark:text-gray-100'}`}>
                                                             {summary.absences}
                                                         </span>
                                                     </div>
                                                     <div>
-                                                        <span className="text-xs text-gray-500 block">Situação</span>
+                                                        <span className="text-xs text-gray-500 dark:text-gray-400 block">Situação</span>
                                                         <span className={`text-sm font-bold uppercase ${
                                                             !summary.isConcluded ? 'text-blue-600' :
                                                             summary.status === 'aprovado' ? 'text-green-600' : 

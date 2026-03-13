@@ -96,7 +96,7 @@ export default function CalendarPage() {
     return (
         <div className="space-y-6">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <h1 className="text-2xl font-bold text-gray-900">Calendário Acadêmico</h1>
+                <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">Calendário Acadêmico</h1>
                 <div className="flex gap-2">
                     <Button variant="outline" onClick={handleGoogleConnect} isLoading={syncing} className={googleConnected ? "border-green-500 text-green-600 bg-green-50" : "bg-white text-gray-700 border border-gray-300 hover:bg-gray-50"}>
                         <Globe className="w-4 h-4 mr-2" />
@@ -111,39 +111,39 @@ export default function CalendarPage() {
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 {/* Calendar Grid */}
-                <div className="lg:col-span-2 bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+                <div className="lg:col-span-2 bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
                     <div className="flex justify-between items-center mb-6">
-                        <h2 className="text-xl font-bold capitalize text-gray-800">{monthName}</h2>
+                        <h2 className="text-xl font-bold capitalize text-gray-800 dark:text-gray-100">{monthName}</h2>
                         <div className="flex gap-2">
-                            <button onClick={() => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1))} className="p-2 hover:bg-gray-100 rounded-lg">
-                                <ChevronLeft className="w-5 h-5 text-gray-600" />
+                            <button onClick={() => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1))} className="p-2 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg">
+                                <ChevronLeft className="w-5 h-5 text-gray-600 dark:text-gray-400" />
                             </button>
-                            <button onClick={() => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1))} className="p-2 hover:bg-gray-100 rounded-lg">
-                                <ChevronRight className="w-5 h-5 text-gray-600" />
+                            <button onClick={() => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1))} className="p-2 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg">
+                                <ChevronRight className="w-5 h-5 text-gray-600 dark:text-gray-400" />
                             </button>
                         </div>
                     </div>
 
-                    <div className="grid grid-cols-7 gap-2 text-center mb-2 text-sm font-medium text-gray-500">
+                    <div className="grid grid-cols-7 gap-2 text-center mb-2 text-sm font-medium text-gray-500 dark:text-gray-400">
                         {['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'].map(d => <div key={d}>{d}</div>)}
                     </div>
                     
                     <div className="grid grid-cols-7 gap-2">
-                        {blanks.map(b => <div key={`blank-${b}`} className="h-24 bg-gray-50/50 rounded-lg"></div>)}
+                        {blanks.map(b => <div key={`blank-${b}`} className="h-24 bg-gray-50/50 dark:bg-gray-800/30 rounded-lg"></div>)}
                         {days.map(day => {
                             const dayEvents = getEventsForDay(day);
                             const isSelected = selectedDate?.getDate() === day && selectedDate?.getMonth() === currentDate.getMonth();
                             const isToday = new Date().getDate() === day && new Date().getMonth() === currentDate.getMonth() && new Date().getFullYear() === currentDate.getFullYear();
 
                             return (
-                                <div 
-                                    key={day} 
+                                <div
+                                    key={day}
                                     onClick={() => setSelectedDate(new Date(currentDate.getFullYear(), currentDate.getMonth(), day))}
                                     className={`h-24 p-2 border rounded-lg cursor-pointer transition-colors relative overflow-hidden group ${
-                                        isSelected ? "border-blue-500 ring-2 ring-blue-100" : "border-gray-100 hover:border-blue-300"
-                                    } ${isToday ? "bg-blue-50/30" : "bg-white"}`}
+                                        isSelected ? "border-blue-500 ring-2 ring-blue-100 dark:ring-blue-800" : "border-gray-100 dark:border-gray-700 hover:border-blue-300"
+                                    } ${isToday ? "bg-blue-50/30 dark:bg-blue-900/20" : "bg-white dark:bg-gray-800/50"}`}
                                 >
-                                    <span className={`text-sm font-bold ${isToday ? "text-blue-600" : "text-gray-700"}`}>{day}</span>
+                                    <span className={`text-sm font-bold ${isToday ? "text-blue-600 dark:text-blue-400" : "text-gray-700 dark:text-gray-300"}`}>{day}</span>
                                     
                                     <div className="mt-1 space-y-1">
                                         {dayEvents.slice(0, 3).map(ev => (
@@ -155,7 +155,7 @@ export default function CalendarPage() {
                                             </div>
                                         ))}
                                         {dayEvents.length > 3 && (
-                                            <div className="text-[10px] text-gray-400">+{dayEvents.length - 3} mais</div>
+                                            <div className="text-[10px] text-gray-400 dark:text-gray-500">+{dayEvents.length - 3} mais</div>
                                         )}
                                     </div>
                                 </div>
@@ -167,7 +167,7 @@ export default function CalendarPage() {
                 {/* Sidebar Details */}
                 <div className="space-y-6">
                     <Card className="p-6">
-                        <h3 className="font-bold text-gray-900 mb-4 flex items-center">
+                        <h3 className="font-bold text-gray-900 dark:text-gray-100 mb-4 flex items-center">
                             <CalendarIcon className="w-5 h-5 mr-2 text-blue-600" />
                             {selectedDate ? selectedDate.toLocaleDateString('pt-BR') : "Eventos do Mês"}
                         </h3>
@@ -177,17 +177,17 @@ export default function CalendarPage() {
                                 ? getEventsForDay(selectedDate.getDate()) 
                                 : events
                             ).length === 0 ? (
-                                <p className="text-gray-500 text-sm text-center py-8">Nenhum evento para este período.</p>
+                                <p className="text-gray-500 dark:text-gray-400 text-sm text-center py-8">Nenhum evento para este período.</p>
                             ) : (
                                 (selectedDate ? getEventsForDay(selectedDate.getDate()) : events).map(ev => (
-                                    <div key={ev.id} className="flex gap-3 items-start p-3 hover:bg-gray-50 rounded-lg transition-colors border-l-2 border-transparent hover:border-blue-500">
+                                    <div key={ev.id} className="flex gap-3 items-start p-3 hover:bg-gray-50 dark:hover:bg-gray-800 rounded-lg transition-colors border-l-2 border-transparent hover:border-blue-500">
                                         <div className={`mt-1 w-2 h-2 rounded-full shrink-0 ${
                                             ev.type === 'session' ? 'bg-blue-500' :
                                             ev.type === 'deadline' ? 'bg-red-500' : 'bg-green-500'
                                         }`} />
                                         <div>
-                                            <h4 className="text-sm font-bold text-gray-900">{ev.title}</h4>
-                                            <div className="flex items-center text-xs text-gray-500 mt-1">
+                                            <h4 className="text-sm font-bold text-gray-900 dark:text-gray-100">{ev.title}</h4>
+                                            <div className="flex items-center text-xs text-gray-500 dark:text-gray-400 mt-1">
                                                 <Clock className="w-3 h-3 mr-1" />
                                                 {new Date(ev.start).toLocaleTimeString('pt-BR', {hour: '2-digit', minute:'2-digit'})}
                                             </div>
@@ -198,11 +198,11 @@ export default function CalendarPage() {
                         </div>
                     </Card>
 
-                    <div className="bg-blue-50 p-4 rounded-xl border border-blue-100">
-                        <h4 className="text-sm font-bold text-blue-800 mb-2">Próximas Entregas</h4>
+                    <div className="bg-blue-50 dark:bg-blue-900/20 p-4 rounded-xl border border-blue-100 dark:border-blue-800">
+                        <h4 className="text-sm font-bold text-blue-800 dark:text-blue-300 mb-2">Próximas Entregas</h4>
                         <ul className="space-y-2">
                             {events.filter(e => e.type === 'deadline').slice(0, 3).map(e => (
-                                <li key={e.id} className="text-xs text-blue-700 flex justify-between">
+                                <li key={e.id} className="text-xs text-blue-700 dark:text-blue-300 flex justify-between">
                                     <span>{e.title}</span>
                                     <span className="font-medium">{new Date(e.start).toLocaleDateString()}</span>
                                 </li>
@@ -216,29 +216,29 @@ export default function CalendarPage() {
             <AnimatePresence>
                 {showAddModal && (
                     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-                        <motion.div 
+                        <motion.div
                             initial={{ opacity: 0, scale: 0.95 }}
                             animate={{ opacity: 1, scale: 1 }}
                             exit={{ opacity: 0, scale: 0.95 }}
-                            className="bg-white rounded-xl shadow-xl max-w-md w-full p-6"
+                            className="bg-white dark:bg-gray-900 rounded-xl shadow-xl max-w-md w-full p-6"
                         >
-                            <h2 className="text-xl font-bold mb-4">Adicionar Evento Pessoal</h2>
+                            <h2 className="text-xl font-bold mb-4 text-gray-900 dark:text-gray-100">Adicionar Evento Pessoal</h2>
                             <div className="space-y-4">
                                 <div>
-                                    <label className="block text-sm font-medium text-gray-700 mb-1">Título</label>
-                                    <input 
-                                        type="text" 
-                                        className="w-full border rounded-lg p-2"
+                                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Título</label>
+                                    <input
+                                        type="text"
+                                        className="w-full border dark:border-gray-700 rounded-lg p-2 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100"
                                         value={newEventTitle}
                                         onChange={e => setNewEventTitle(e.target.value)}
                                         placeholder="Ex: Estudar para prova"
                                     />
                                 </div>
                                 <div>
-                                    <label className="block text-sm font-medium text-gray-700 mb-1">Data</label>
-                                    <input 
-                                        type="date" 
-                                        className="w-full border rounded-lg p-2"
+                                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Data</label>
+                                    <input
+                                        type="date"
+                                        className="w-full border dark:border-gray-700 rounded-lg p-2 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100"
                                         value={selectedDate ? selectedDate.toISOString().split('T')[0] : ""}
                                         onChange={e => setSelectedDate(new Date(e.target.value))}
                                     />

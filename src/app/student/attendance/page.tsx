@@ -80,8 +80,8 @@ export default function AttendancePage() {
         <div className="space-y-6">
             <div className="flex flex-col md:flex-row justify-between items-center gap-4">
                 <div>
-                    <h1 className="text-2xl font-bold text-gray-900">Histórico de Frequência</h1>
-                    <p className="text-gray-500">Monitore suas presenças e evite reprovações por falta.</p>
+                    <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">Histórico de Frequência</h1>
+                    <p className="text-gray-500 dark:text-gray-400">Monitore suas presenças e evite reprovações por falta.</p>
                 </div>
             </div>
 
@@ -89,10 +89,10 @@ export default function AttendancePage() {
                 <Card className="p-6 border-l-4 border-l-green-500">
                     <div className="flex justify-between items-start">
                         <div>
-                            <p className="text-sm font-medium text-gray-500">Presença Geral</p>
-                            <h3 className="text-3xl font-bold text-gray-900 mt-2">{stats.overallPercentage}%</h3>
+                            <p className="text-sm font-medium text-gray-500 dark:text-gray-400">Presença Geral</p>
+                            <h3 className="text-3xl font-bold text-gray-900 dark:text-gray-100 mt-2">{stats.overallPercentage}%</h3>
                         </div>
-                        <div className="p-3 bg-green-50 rounded-lg text-green-600">
+                        <div className="p-3 bg-green-50 dark:bg-green-900/30 rounded-lg text-green-600 dark:text-green-400">
                             <CheckCircle className="w-6 h-6" />
                         </div>
                     </div>
@@ -101,10 +101,10 @@ export default function AttendancePage() {
                 <Card className="p-6 border-l-4 border-l-red-500">
                     <div className="flex justify-between items-start">
                         <div>
-                            <p className="text-sm font-medium text-gray-500">Total de Faltas</p>
-                            <h3 className="text-3xl font-bold text-gray-900 mt-2">{stats.totalAbsences}</h3>
+                            <p className="text-sm font-medium text-gray-500 dark:text-gray-400">Total de Faltas</p>
+                            <h3 className="text-3xl font-bold text-gray-900 dark:text-gray-100 mt-2">{stats.totalAbsences}</h3>
                         </div>
-                        <div className="p-3 bg-red-50 rounded-lg text-red-600">
+                        <div className="p-3 bg-red-50 dark:bg-red-900/30 rounded-lg text-red-600 dark:text-red-400">
                             <XCircle className="w-6 h-6" />
                         </div>
                     </div>
@@ -113,14 +113,14 @@ export default function AttendancePage() {
                 <Card className="p-6 border-l-4 border-l-yellow-500">
                     <div className="flex justify-between items-start">
                         <div>
-                            <p className="text-sm font-medium text-gray-500">Em Risco</p>
-                            <h3 className="text-3xl font-bold text-gray-900 mt-2">{stats.atRisk}</h3>
+                            <p className="text-sm font-medium text-gray-500 dark:text-gray-400">Em Risco</p>
+                            <h3 className="text-3xl font-bold text-gray-900 dark:text-gray-100 mt-2">{stats.atRisk}</h3>
                         </div>
-                        <div className="p-3 bg-yellow-50 rounded-lg text-yellow-600">
+                        <div className="p-3 bg-yellow-50 dark:bg-yellow-900/30 rounded-lg text-yellow-600 dark:text-yellow-400">
                             <AlertTriangle className="w-6 h-6" />
                         </div>
                     </div>
-                    <p className="text-xs text-gray-500 mt-2">Disciplinas abaixo de 75%</p>
+                    <p className="text-xs text-gray-500 dark:text-gray-400 mt-2">Disciplinas abaixo de 75%</p>
                 </Card>
             </div>
 
@@ -132,8 +132,8 @@ export default function AttendancePage() {
                             onClick={() => setExpandedSubject(expandedSubject === summary.subject ? null : summary.subject)}
                         >
                             <div className="flex-1">
-                                <h3 className="text-lg font-bold text-gray-900">{summary.subject}</h3>
-                                <div className="flex items-center text-sm text-gray-500 mt-1 space-x-4">
+                                <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100">{summary.subject}</h3>
+                                <div className="flex items-center text-sm text-gray-500 dark:text-gray-400 mt-1 space-x-4">
                             <span>Aulas: {summary.totalClasses}</span>
                             <span className="text-green-600 font-medium">Presenças: {summary.presences || 0}</span>
                             <span className="text-red-500 font-medium">Faltas: {summary.absences}</span>
@@ -142,7 +142,7 @@ export default function AttendancePage() {
 
                             <div className="flex items-center gap-6 mt-4 md:mt-0 w-full md:w-auto justify-between md:justify-end">
                                 <div className="text-right">
-                                    <span className="block text-xs text-gray-500 uppercase font-bold">Frequência</span>
+                                    <span className="block text-xs text-gray-500 dark:text-gray-400 uppercase font-bold">Frequência</span>
                                     <span className={`text-2xl font-bold ${
                                         summary.percentage >= 75 ? 'text-green-600' : 'text-red-600'
                                     }`}>
@@ -168,25 +168,25 @@ export default function AttendancePage() {
                                     initial={{ height: 0, opacity: 0 }}
                                     animate={{ height: "auto", opacity: 1 }}
                                     exit={{ height: 0, opacity: 0 }}
-                                    className="bg-gray-50 border-t border-gray-100"
+                                    className="bg-gray-50 dark:bg-gray-800/50 border-t border-gray-100 dark:border-gray-700"
                                 >
                                     <div className="p-6">
-                                        <h4 className="text-sm font-bold text-gray-700 mb-4 uppercase tracking-wide">Registro Diário</h4>
+                                        <h4 className="text-sm font-bold text-gray-700 dark:text-gray-300 mb-4 uppercase tracking-wide">Registro Diário</h4>
                                         
                                         {summary.history.length === 0 ? (
-                                            <p className="text-sm text-gray-500 italic">Sem registros detalhados.</p>
+                                            <p className="text-sm text-gray-500 dark:text-gray-400 italic">Sem registros detalhados.</p>
                                         ) : (
                                             <div className="space-y-2">
                                                 {summary.history.map((record) => (
-                                                    <div key={record.id} className="flex items-center justify-between p-3 bg-white rounded-lg border border-gray-100">
+                                                    <div key={record.id} className="flex items-center justify-between p-3 bg-white dark:bg-gray-900 rounded-lg border border-gray-100 dark:border-gray-700">
                                                         <div className="flex items-center">
-                                                            <Calendar className="w-4 h-4 text-gray-400 mr-3" />
-                                                            <span className="text-sm font-medium text-gray-900">{new Date(record.date).toLocaleDateString()}</span>
+                                                            <Calendar className="w-4 h-4 text-gray-400 dark:text-gray-500 mr-3" />
+                                                            <span className="text-sm font-medium text-gray-900 dark:text-gray-100">{new Date(record.date).toLocaleDateString()}</span>
                                                         </div>
                                                         
                                                         <span className={`text-xs font-bold px-2 py-1 rounded-full uppercase ${
-                                                            record.status === 'present' ? 'bg-green-100 text-green-700' : 
-                                                            record.status === 'justified' ? 'bg-yellow-100 text-yellow-700' : 'bg-red-100 text-red-700'
+                                                            record.status === 'present' ? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400' :
+                                                            record.status === 'justified' ? 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-400' : 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400'
                                                         }`}>
                                                             {record.status === 'present' ? 'Presente' : record.status === 'justified' ? 'Justificado' : 'Falta'}
                                                         </span>
