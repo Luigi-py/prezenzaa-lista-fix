@@ -54,16 +54,16 @@ export default function StudentSidebar({ studentName, studentPhoto, course }: St
   return (
     <>
       {/* Mobile Header Bar */}
-      <div className="fixed top-0 left-0 right-0 h-16 bg-white shadow-sm z-40 flex items-center justify-between px-4 lg:hidden">
-        <button onClick={() => setIsOpen(true)} className="p-2 text-gray-600">
+      <div className="fixed top-0 left-0 right-0 h-16 bg-white dark:bg-gray-900 shadow-sm dark:shadow-gray-900 border-b border-transparent dark:border-gray-800 z-40 flex items-center justify-between px-4 lg:hidden">
+        <button onClick={() => setIsOpen(true)} className="p-2 text-gray-600 dark:text-gray-400">
           <Menu className="w-6 h-6" />
         </button>
-        <span className="font-bold text-gray-800">Prezenzaa</span>
-        <div className="w-8 h-8 rounded-full bg-gray-200 overflow-hidden">
+        <span className="font-bold text-gray-800 dark:text-gray-200">Prezenzaa</span>
+        <div className="w-8 h-8 rounded-full bg-gray-200 dark:bg-gray-700 overflow-hidden">
             {studentPhoto ? (
                 <img src={studentPhoto} alt="Profile" className="w-full h-full object-cover" />
             ) : (
-                <User className="w-5 h-5 m-1.5 text-gray-500" />
+                <User className="w-5 h-5 m-1.5 text-gray-500 dark:text-gray-400" />
             )}
         </div>
       </div>
@@ -83,24 +83,24 @@ export default function StudentSidebar({ studentName, studentPhoto, course }: St
 
       {/* Sidebar Drawer */}
       <motion.aside
-        className={`fixed top-0 left-0 bottom-0 w-72 bg-white shadow-2xl z-50 flex flex-col lg:translate-x-0 lg:static lg:shadow-none lg:border-r border-gray-100 ${
+        className={`fixed top-0 left-0 bottom-0 w-72 bg-white dark:bg-gray-900 shadow-2xl z-50 flex flex-col lg:translate-x-0 lg:static lg:shadow-none lg:border-r border-gray-100 dark:border-gray-800 ${
             isOpen ? "translate-x-0" : "-translate-x-full"
         } transition-transform duration-300 ease-in-out`}
         initial={false}
       >
-        <div className="p-6 border-b border-gray-100 flex justify-between items-center">
+        <div className="p-6 border-b border-gray-100 dark:border-gray-800 flex justify-between items-center">
             <div>
-                <h2 className="text-xl font-bold text-blue-600">Prezenzaa</h2>
-                <p className="text-xs text-gray-500">Área do Estudante</p>
+                <h2 className="text-xl font-bold text-blue-600 dark:text-blue-400">Prezenzaa</h2>
+                <p className="text-xs text-gray-500 dark:text-gray-400">Área do Estudante</p>
             </div>
-            <button onClick={() => setIsOpen(false)} className="lg:hidden p-1 text-gray-400">
+            <button onClick={() => setIsOpen(false)} className="lg:hidden p-1 text-gray-400 dark:text-gray-500">
                 <X className="w-6 h-6" />
             </button>
         </div>
 
-        <div className="p-6 border-b border-gray-100 bg-blue-50/30">
+        <div className="p-6 border-b border-gray-100 dark:border-gray-800 bg-blue-50/30 dark:bg-blue-900/10">
             <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-full bg-blue-100 flex items-center justify-center text-blue-600 border-2 border-white shadow-sm overflow-hidden">
+                <div className="w-12 h-12 rounded-full bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center text-blue-600 dark:text-blue-300 border-2 border-white dark:border-gray-700 shadow-sm overflow-hidden">
                     {studentPhoto ? (
                         <img src={studentPhoto} alt="Profile" className="w-full h-full object-cover" />
                     ) : (
@@ -108,8 +108,8 @@ export default function StudentSidebar({ studentName, studentPhoto, course }: St
                     )}
                 </div>
                 <div>
-                    <p className="font-bold text-gray-900 line-clamp-1">{studentName}</p>
-                    <p className="text-xs text-gray-500">{course || "Estudante"}</p>
+                    <p className="font-bold text-gray-900 dark:text-gray-100 line-clamp-1">{studentName}</p>
+                    <p className="text-xs text-gray-500 dark:text-gray-400">{course || "Estudante"}</p>
                 </div>
             </div>
         </div>
@@ -125,35 +125,35 @@ export default function StudentSidebar({ studentName, studentPhoto, course }: St
                             setIsOpen(false);
                         }}
                         className={`w-full flex items-center px-4 py-3 rounded-xl transition-all ${
-                            isActive 
-                                ? "bg-blue-600 text-white shadow-md shadow-blue-200" 
-                                : "text-gray-600 hover:bg-gray-50"
+                            isActive
+                                ? "bg-blue-600 text-white shadow-md shadow-blue-200 dark:shadow-blue-900/50"
+                                : "text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800"
                         }`}
                     >
-                        <item.icon className={`w-5 h-5 mr-3 ${isActive ? "text-white" : "text-gray-400"}`} />
+                        <item.icon className={`w-5 h-5 mr-3 ${isActive ? "text-white" : "text-gray-400 dark:text-gray-500"}`} />
                         <span className="font-medium">{item.label}</span>
                     </button>
                 );
             })}
         </nav>
 
-        <div className="p-4 border-t border-gray-100 space-y-2">
-            <button 
+        <div className="p-4 border-t border-gray-100 dark:border-gray-800 space-y-2">
+            <button
                 onClick={() => {
                     router.push("/student/settings");
                     setIsOpen(false);
                 }}
                 className={`w-full flex items-center px-4 py-2 text-sm rounded-lg ${
-                    pathname === "/student/settings" 
-                        ? "bg-blue-600 text-white" 
-                        : "text-gray-600 hover:bg-gray-50"
+                    pathname === "/student/settings"
+                        ? "bg-blue-600 text-white"
+                        : "text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800"
                 }`}
             >
-                <Settings className={`w-4 h-4 mr-3 ${pathname === "/student/settings" ? "text-white" : "text-gray-400"}`} /> Configurações
+                <Settings className={`w-4 h-4 mr-3 ${pathname === "/student/settings" ? "text-white" : "text-gray-400 dark:text-gray-500"}`} /> Configurações
             </button>
-            <button 
+            <button
                 onClick={handleLogout}
-                className="w-full flex items-center px-4 py-2 text-sm text-red-600 hover:bg-red-50 rounded-lg"
+                className="w-full flex items-center px-4 py-2 text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-lg"
             >
                 <LogOut className="w-4 h-4 mr-3" /> Sair
             </button>

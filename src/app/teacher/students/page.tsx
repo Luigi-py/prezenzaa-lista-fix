@@ -292,10 +292,10 @@ export default function StudentsPage() {
     };
 
     return (
-        <div className="p-8 max-w-7xl mx-auto min-h-screen bg-gray-50">
+        <div className="p-8 max-w-7xl mx-auto min-h-screen bg-gray-50 dark:bg-gray-950">
             <header className="mb-8">
-                <h1 className="text-3xl font-bold text-gray-900">Meus Estudantes</h1>
-                <p className="text-gray-500">Gerencie todos os estudantes de suas turmas</p>
+                <h1 className="text-3xl font-bold text-gray-900 dark:text-gray-100">Meus Estudantes</h1>
+                <p className="text-gray-500 dark:text-gray-400">Gerencie todos os estudantes de suas turmas</p>
                 <div className="flex gap-4 mt-4">
                     <Button variant={activeTab === "list" ? "primary" : "ghost"} onClick={() => setActiveTab("list")}>
                         <User className="w-4 h-4 mr-2" />
@@ -324,8 +324,8 @@ export default function StudentsPage() {
                     
                     <div className="flex gap-4 w-full md:w-auto">
                         <div className="relative w-full md:w-64">
-                            <select 
-                                className="w-full h-10 pl-3 pr-8 rounded-md border border-gray-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            <select
+                                className="w-full h-10 pl-3 pr-8 rounded-md border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                                 value={selectedClass}
                                 onChange={(e) => setSelectedClass(e.target.value)}
                             >
@@ -347,7 +347,7 @@ export default function StudentsPage() {
                 <Card className="overflow-hidden min-h-[400px]">
                     <div className="overflow-visible">
                         <table className="w-full text-left text-sm">
-                            <thead className="bg-gray-50 text-gray-500 border-b">
+                            <thead className="bg-gray-50 dark:bg-gray-800 text-gray-500 dark:text-gray-400 border-b dark:border-gray-700">
                                 <tr>
                                     <th className="px-6 py-4 font-medium">Estudante</th>
                                     <th className="px-6 py-4 font-medium">Matrícula</th>
@@ -357,35 +357,35 @@ export default function StudentsPage() {
                                     <th className="px-6 py-4 text-right">Ações</th>
                                 </tr>
                             </thead>
-                            <tbody className="divide-y">
+                            <tbody className="divide-y dark:divide-gray-800">
                                 {filteredStudents.length === 0 ? (
                                     <tr>
-                                        <td colSpan={6} className="px-6 py-12 text-center text-gray-400">
+                                        <td colSpan={6} className="px-6 py-12 text-center text-gray-400 dark:text-gray-500">
                                             Nenhum estudante encontrado.
                                         </td>
                                     </tr>
                                 ) : (
                                     filteredStudents.map((student) => (
-                                        <tr key={student.matricula} className="hover:bg-gray-50 group">
+                                        <tr key={student.matricula} className="hover:bg-gray-50 dark:hover:bg-gray-800/60 group">
                                             <td className="px-6 py-4">
                                                 <div className="flex items-center">
-                                                    <div className="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center text-blue-700 font-bold mr-3">
+                                                    <div className="w-8 h-8 rounded-full bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center text-blue-700 dark:text-blue-300 font-bold mr-3">
                                                         {student.name.charAt(0).toUpperCase()}
                                                     </div>
                                                     <div>
-                                                        <p className="font-medium text-gray-900">{student.name}</p>
-                                                        <p className="text-xs text-gray-500 md:hidden">{student.matricula}</p>
+                                                        <p className="font-medium text-gray-900 dark:text-gray-100">{student.name}</p>
+                                                        <p className="text-xs text-gray-500 dark:text-gray-400 md:hidden">{student.matricula}</p>
                                                     </div>
                                                 </div>
                                             </td>
-                                            <td className="px-6 py-4 font-mono text-gray-600">
+                                            <td className="px-6 py-4 font-mono text-gray-600 dark:text-gray-400">
                                                 {student.matricula}
                                             </td>
                                             <td className="px-6 py-4">
                                                 <div className="flex flex-wrap gap-1">
                                                     {student.classes.map(c => (
-                                                        <span key={c.id} className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-700">
-                                                            <BookOpen className="w-3 h-3 mr-1 text-gray-400" />
+                                                        <span key={c.id} className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300">
+                                                            <BookOpen className="w-3 h-3 mr-1 text-gray-400 dark:text-gray-500" />
                                                             {c.name}
                                                         </span>
                                                     ))}
@@ -394,10 +394,10 @@ export default function StudentsPage() {
                                             <td className="px-6 py-4">
                                                 {student.lastAccess ? (
                                                     <div className="text-xs">
-                                                        <p className="text-gray-900">
+                                                        <p className="text-gray-900 dark:text-gray-100">
                                                             {new Date(student.lastAccess).toLocaleDateString('pt-BR')}
                                                         </p>
-                                                        <p className="text-gray-500">
+                                                        <p className="text-gray-500 dark:text-gray-400">
                                                             {new Date(student.lastAccess).toLocaleTimeString('pt-BR', {hour: '2-digit', minute:'2-digit'})}
                                                         </p>
                                                     </div>
@@ -408,7 +408,7 @@ export default function StudentsPage() {
                                             <td className="px-6 py-4">
                                                 <div className="space-y-1 text-xs">
                                                     {student.email ? (
-                                                        <a href={`mailto:${student.email}`} className="text-blue-600 hover:underline flex items-center">
+                                                        <a href={`mailto:${student.email}`} className="text-blue-600 dark:text-blue-400 hover:underline flex items-center">
                                                             <Mail className="w-3 h-3 mr-1" />
                                                             {student.email}
                                                         </a>
@@ -417,7 +417,7 @@ export default function StudentsPage() {
                                                     )}
 
                                                     {student.phone ? (
-                                                        <a href={`tel:${student.phone}`} className="text-gray-600 hover:underline flex items-center">
+                                                        <a href={`tel:${student.phone}`} className="text-gray-600 dark:text-gray-400 hover:underline flex items-center">
                                                             <Phone className="w-3 h-3 mr-1" />
                                                             {student.phone}
                                                         </a>

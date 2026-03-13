@@ -26,15 +26,15 @@ export default function TeacherLayout({
       return false;
   };
 
-  const linkClass = (path: string) => `flex items-center px-4 py-3 text-sm font-medium rounded-lg ${isActive(path) ? "bg-blue-50 text-blue-700" : "text-gray-700 hover:bg-gray-50"}`;
+  const linkClass = (path: string) => `flex items-center px-4 py-3 text-sm font-medium rounded-lg ${isActive(path) ? "bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300" : "text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800"}`;
 
   return (
-    <div className="min-h-screen bg-gray-50 flex">
+    <div className="min-h-screen bg-gray-50 dark:bg-gray-950 flex">
       {/* Sidebar */}
-      <aside className="w-64 bg-white border-r border-gray-200 hidden md:flex flex-col">
-        <div className="p-6 border-b border-gray-100">
-          <h1 className="text-xl font-bold tracking-tight text-gray-900">Prezenzaa</h1>
-          <span className="text-xs text-blue-600 font-semibold uppercase tracking-wider">Console do Professor</span>
+      <aside className="w-64 bg-white dark:bg-gray-900 border-r border-gray-200 dark:border-gray-800 hidden md:flex flex-col">
+        <div className="p-6 border-b border-gray-100 dark:border-gray-800">
+          <h1 className="text-xl font-bold tracking-tight text-gray-900 dark:text-gray-100">Prezenzaa</h1>
+          <span className="text-xs text-blue-600 dark:text-blue-400 font-semibold uppercase tracking-wider">Console do Professor</span>
         </div>
         
         <nav className="flex-1 p-4 space-y-1">
@@ -64,14 +64,14 @@ export default function TeacherLayout({
           </Link>
         </nav>
 
-        <div className="p-4 border-t border-gray-100">
+        <div className="p-4 border-t border-gray-100 dark:border-gray-800">
           <div className="flex items-center">
-            <div className="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center text-blue-700 font-bold text-xs">
+            <div className="w-8 h-8 rounded-full bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center text-blue-700 dark:text-blue-300 font-bold text-xs">
               PL
             </div>
             <div className="ml-3 cursor-pointer" onClick={handleLogout}>
-              <p className="text-sm font-medium text-gray-900">Prof. Leonardo</p>
-              <p className="text-xs text-gray-500 hover:text-red-500">Sair</p>
+              <p className="text-sm font-medium text-gray-900 dark:text-gray-100">Prof. Leonardo</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400 hover:text-red-500 dark:hover:text-red-400">Sair</p>
             </div>
           </div>
         </div>
