@@ -118,7 +118,7 @@ export default function LoginPage() {
           </div>
           <h1 className="text-4xl font-bold tracking-tighter text-gray-900 dark:text-gray-100 mb-2">Prezenzaa</h1>
           <p className="text-gray-500 dark:text-gray-400">Sua presença, organizada</p>
-          <p className="text-xs text-gray-400 dark:text-gray-500 mt-2">v1.2.15</p>
+          <p className="text-xs text-gray-400 dark:text-gray-500 mt-2">v1.2.16</p>
         </div>
 
         <div className="flex bg-gray-200 dark:bg-gray-800 p-1 rounded-xl mb-6 border border-gray-300 dark:border-gray-700">
