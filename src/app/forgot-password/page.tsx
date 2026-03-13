@@ -45,12 +45,14 @@ export default function ForgotPasswordPage() {
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
             <div className="flex justify-center mb-4">
-            <img
-              src="https://coreva-normal.trae.ai/api/ide/v1/text_to_image?prompt=modern%20logo%20mark%20location%20pin%20shape%20with%20inner%20checkmark%2C%20semi-circular%20clock%20dial%20upper%20half%2C%20signal%20strokes%20right%20side%2C%20blue%20to%20cyan%20to%20green%20gradient%2C%20white%20background%2C%20minimal%20vector%20style&image_size=square"
-              alt="Prezenzaa Logo"
-              className="w-20 h-20 object-contain"
-            />
-          </div>
+              <div className="w-20 h-20 rounded-2xl bg-white shadow-sm flex items-center justify-center overflow-hidden">
+                <img
+                  src="/logo.png"
+                  alt="Prezenzaa Logo"
+                  className="w-full h-full object-contain"
+                />
+              </div>
+            </div>
           <h1 className="text-3xl font-bold tracking-tighter text-gray-900 dark:text-gray-100 mb-2">Recuperar Senha</h1>
           <p className="text-gray-500 dark:text-gray-400">Digite seu e-mail para receber as instruções</p>
         </div>
