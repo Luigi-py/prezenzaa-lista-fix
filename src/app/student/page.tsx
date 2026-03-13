@@ -508,21 +508,7 @@ export default function StudentDashboard() {
                   </div>
               </Card>
 
-              {/* Progress Indicator (Mock) */}
-              {downloading && (
-                  <Card className="p-4 bg-gray-900 text-white shadow-xl fixed bottom-4 right-4 z-50 w-80 animate-in slide-in-from-bottom-5">
-                      <div className="flex justify-between items-center mb-2">
-                          <span className="text-sm font-medium">Baixando material...</span>
-                          <span className="text-xs text-gray-400">{progress}%</span>
-                      </div>
-                      <div className="w-full bg-gray-700 rounded-full h-1.5">
-                          <div 
-                            className="bg-blue-500 h-1.5 rounded-full transition-all duration-300" 
-                            style={{ width: `${progress}%` }}
-                          ></div>
-                      </div>
-                  </Card>
-              )}
+
           </div>
       </div>
     </div>
