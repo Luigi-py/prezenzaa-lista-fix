@@ -1,5 +1,5 @@
-chore(release): Bump version to 1.2.14
+chore(release): Bump version to 1.2.15
 
-- Update package.json to 1.2.14.
+- Update package.json to 1.2.15.
 - Update login page version display.
 - Deploy to portal.prezenzaa.com.br.
