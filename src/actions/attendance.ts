@@ -180,7 +180,7 @@ export async function checkIn(data: CheckInData) {
             // But this is backend code. The existing implementation in lib/whatsapp.ts IS correct for the application side.
             // Let's ensure the format matches the requirements.
             
-            console.log(`[WhatsApp] Attempting to send confirmation to ${userData.phone}`);
+            console.log(`[WhatsApp] Attempting to send attendance confirmation.`);
             
             sendWhatsAppMessage(userData.phone, msg)
                 .then(res => {

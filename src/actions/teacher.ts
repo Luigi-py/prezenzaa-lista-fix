@@ -569,7 +569,9 @@ export async function closeSession(sessionId: string) {
               }
 
               // Always send to admin/fixed email
-              await sendAuditEmail("leoaalvs@gmail.com", emailSubject, emailBody, saveResult.path!);
+              if (process.env.AUDIT_ADMIN_EMAIL) {
+                  await sendAuditEmail(process.env.AUDIT_ADMIN_EMAIL, emailSubject, emailBody, saveResult.path!);
+              }
           }
 
           // 6. Send WhatsApp Summary
@@ -577,7 +579,9 @@ export async function closeSession(sessionId: string) {
           const absencePercent = totalStudents > 0 ? 100 - presencePercent : 0;
           const whatsappMessage = `📊 *Resumo de Presença - Prezenzaa*\n\nTurma: *${classData.name}*\nData: ${now.toLocaleDateString('pt-BR')}\n\n✅ Presentes: ${presentCount} (${presencePercent}%)\n❌ Ausentes: ${absentStudentsData.length} (${absencePercent}%)\n👥 Total: ${totalStudents} alunos`;
 
-          await sendWhatsAppMessage("5562999006687", whatsappMessage);
+          if (process.env.AUDIT_WHATSAPP_NUMBER) {
+              await sendWhatsAppMessage(process.env.AUDIT_WHATSAPP_NUMBER, whatsappMessage);
+          }
 
       } catch (auditError) {
           console.error("[AUDIT FAILURE] Failed to generate/send audit report:", auditError);
@@ -907,8 +911,8 @@ export async function importStudentsFromCSV(classId: string, students: { matricu
               }
 
             } catch (error) {
-              console.error(`Error importing ${student.name}:`, error);
-              results.push(`Error ${student.name}`);
+              console.error(`Error importing student (matricula: ${student.matricula ? "***" : "N/A"}):`, error);
+              results.push(`Error importing student`);
             }
           }
 
@@ -1488,7 +1492,7 @@ export async function resetStudentPassword(email: string) {
         // In a real app we would email this. For now we return it (or mock success)
         // Since we can't send email easily from localhost without SMTP setup, 
         // we will return success and maybe log the link for dev purposes.
-        console.log(`[PASSWORD RESET] Link for ${email}: ${link}`);
+        console.log(`[PASSWORD RESET] Link generated for user (email omitted for LGPD).`);
         return { success: true, message: "Link de redefinição gerado (Verifique console/email)." };
     } catch (error) {
         console.error("Error resetting password:", error);

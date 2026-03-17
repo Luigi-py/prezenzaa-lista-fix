@@ -53,7 +53,7 @@ export async function repairClassStudentUIDs(classId: string) {
                 const matricula = data.matricula;
                 
                 matriculaToUidMap.set(matricula, correctUid);
-                console.log(`[REPAIR]   ${matricula} => ${correctUid}`);
+                console.log(`[REPAIR]   Matricula mapped to UID.`);
             });
         }
         
@@ -65,8 +65,8 @@ export async function repairClassStudentUIDs(classId: string) {
             if (matriculaToUidMap.has(student.matricula)) {
                 const correctUid = matriculaToUidMap.get(student.matricula);
                 if (student.uid !== correctUid) {
-                    console.log(`[REPAIR] ✓ Corrigido: ${student.name} (${student.matricula})`);
-                    console.log(`[REPAIR]   ${student.uid} => ${correctUid}`);
+                    console.log(`[REPAIR] ✓ Student UID corrected.`);
+                    console.log(`[REPAIR]   UID updated for student.`);
                     fixedCount++;
                     return { ...student, uid: correctUid };
                 }

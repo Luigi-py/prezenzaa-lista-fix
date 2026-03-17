@@ -46,3 +46,11 @@ playwright-report/
 backups/
 
 .vercel
+
+.claude
+
+# LGPD / PII Protection
+# Local files contain raw PII data — NEVER commit to git.
+# Sanitized versions (without local. prefix) are safe for git.
+local.*
+auditoria/

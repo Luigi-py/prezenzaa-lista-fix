@@ -42,8 +42,12 @@ if (!admin.apps.length) {
 }
 
 async function checkUser() {
-    const email = 'leoaalvs@gmail.com';
-    console.log(`Verificando usuário: ${email}...`);
+    const email = process.env.CHECK_USER_EMAIL;
+    if (!email) {
+        console.error("CHECK_USER_EMAIL environment variable is required.");
+        process.exit(1);
+    }
+    console.log(`Verificando usuário...`);
     
     try {
         const user = await admin.auth().getUserByEmail(email);

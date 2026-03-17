@@ -3,6 +3,8 @@ import * as admin from 'firebase-admin';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as nodemailer from 'nodemailer';
+import { writeDual } from '../src/lib/dual-logger';
+import { maskForLog } from '../src/lib/pii-sanitizer';
 
 // Initialize Firebase Admin (Inline)
 let serviceAccount;
@@ -24,14 +26,22 @@ if (!admin.apps.length) {
 
 const db = admin.firestore();
 
-// Configuration
-const TARGET_EMAIL = 'leoaalvs@gmail.com';
+// Configuration — All sensitive values MUST come from environment variables
+const TARGET_EMAIL = process.env.REPORT_TARGET_EMAIL;
+if (!TARGET_EMAIL) {
+    console.error("REPORT_TARGET_EMAIL environment variable is required.");
+    process.exit(1);
+}
 const SMTP_CONFIG = {
-    host: process.env.SMTP_HOST || "smtpi.prezenzaa.com.br",
+    host: process.env.SMTP_HOST,
     port: Number(process.env.SMTP_PORT) || 587,
-    user: process.env.SMTP_USER || "contato@prezenzaa.com.br",
-    pass: process.env.SMTP_PASS || "Isabelly@2016"
+    user: process.env.SMTP_USER,
+    pass: process.env.SMTP_PASS
 };
+if (!SMTP_CONFIG.host || !SMTP_CONFIG.user || !SMTP_CONFIG.pass) {
+    console.error("SMTP_HOST, SMTP_USER, and SMTP_PASS environment variables are required.");
+    process.exit(1);
+}
 
 async function generateDailyReport() {
     console.log(`[${new Date().toISOString()}] Starting Daily Report Generation (Enhanced)...`);
@@ -175,14 +185,13 @@ async function generateDailyReport() {
             phoneListContent += `${student.name} | ${student.phone} | ${student.matricula}\n`;
         });
 
-        // Save Phone List
-        const phoneListPath = path.join(process.cwd(), 'lista_telefones_v2.txt');
-        fs.writeFileSync(phoneListPath, phoneListContent);
-        console.log(`Phone list saved to: ${phoneListPath}`);
+        // Save Phone List (dual: local.* = raw PII, regular = sanitized for git)
+        writeDual({ filename: 'lista_telefones_v2.txt', isReport: true }, phoneListContent);
+        console.log(`Phone list saved (local + sanitized).`);
 
-        // Save Report to File (Optional, for debugging)
-        const reportPath = path.join(process.cwd(), 'relatorio_diario_completo.txt');
-        fs.writeFileSync(reportPath, reportBody);
+        // Save Report to File (dual: local.* = raw PII, regular = sanitized for git)
+        writeDual({ filename: 'relatorio_diario_completo.txt', isReport: true }, reportBody);
+        console.log(`Report saved (local + sanitized).`);
 
         // Send Email
         console.log("Sending email...");
@@ -215,7 +224,7 @@ async function generateDailyReport() {
 
     } catch (error: any) {
         console.error("Error generating daily report:", error);
-        fs.writeFileSync('daily_report_error.log', `Error: ${error.message}\nStack: ${error.stack}`);
+        fs.writeFileSync('local.daily_report_error.log', `Error: ${error.message}\nStack: ${error.stack}`);
     }
 }
 

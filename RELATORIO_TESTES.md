@@ -10,7 +10,7 @@ Foi executada a suíte de testes `e2e/login-teacher.spec.ts` apontando diretamen
 
 ### Cenário 1: Login com Sucesso (Perfil Professor)
 - **Objetivo:** Validar autenticação e redirecionamento.
-- **Credenciais:** `leoaalvs@gmail.com` / `123456789`
+- **Credenciais:** `[REDACTED - see environment variables]`
 - **Resultado:** ❌ FALHOU
 - **Diagnóstico:** O teste falhou na etapa de autenticação. Embora a aplicação carregue corretamente, o login não foi completado com sucesso. Isso pode indicar:
     1. Senha incorreta para este ambiente.
@@ -27,7 +27,7 @@ Foi executada a suíte de testes `e2e/login-teacher.spec.ts` apontando diretamen
     - *Nota:* É possível que as chaves públicas estejam configuradas diretamente no dashboard da Vercel (Environment Variables), o que é a prática recomendada. Se for esse o caso, o problema de login é estritamente de dados (usuário/senha) e não de infraestrutura.
 
 ## 4. Recomendações
-1. **Verificar Credenciais:** Confirmar se o usuário `leoaalvs@gmail.com` existe no Firebase Authentication do projeto de produção e se a senha é realmente `123456789`.
+1. **Verificar Credenciais:** Confirmar se o usuário de teste existe no Firebase Authentication do projeto de produção (ver variáveis de ambiente).
 2. **Testar Manualmente:** Tentar fazer login manualmente em `https://portal.prezenzaa.com.br` para confirmar o comportamento.
 3. **Atualizar .env.local:** Para rodar testes localmente com sucesso, preencha o `.env.local` com as chaves públicas reais obtidas no Console do Firebase.
 

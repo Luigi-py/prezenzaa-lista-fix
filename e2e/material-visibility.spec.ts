@@ -3,10 +3,10 @@ import { test, expect } from '@playwright/test';
 test.describe('Material Visibility', () => {
     test.setTimeout(60000); // Increase timeout to 60s
     // Shared state
-    const teacherEmail = 'leoaalvs@gmail.com';
-    const teacherPassword = 'Leonard7';
-    const studentEmail = 'leonardo@grupoalves.net';
-    const studentPassword = '123456';
+    const teacherEmail = process.env.E2E_TEACHER_EMAIL || 'teacher@demo.com';
+    const teacherPassword = process.env.E2E_TEACHER_PASSWORD || 'demo123';
+    const studentEmail = process.env.E2E_STUDENT_EMAIL || 'student@demo.com';
+    const studentPassword = process.env.E2E_STUDENT_PASSWORD || 'demo123';
     let materialTitle = `Material Test ${Date.now()}`;
 
     test('Teacher can create hidden material and Student cannot see it', async ({ browser }) => {

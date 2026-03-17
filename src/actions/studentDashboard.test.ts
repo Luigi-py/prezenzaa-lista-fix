@@ -17,9 +17,9 @@ describe("Student Dashboard Actions", () => {
     
     test("getStudentData should return enhanced profile info", async () => {
         const mockUser = {
-            name: "Leonardo Alves",
+            name: "Aluno Demo",
             matricula: "2026001",
-            email: "leonardo@grupoalves.net",
+            email: "student@demo.com",
             course: "Engenharia de Software",
             period: "3º Período",
             profilePhoto: "https://example.com/photo.jpg",

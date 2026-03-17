@@ -188,7 +188,7 @@ export async function login(role: "student" | "teacher", identifier: string, cod
                 return { success: false, message: "Email e senha são obrigatórios." };
             }
 
-            console.log(`[STUDENT LOGIN] Checking Auth for email: ${email}`);
+            console.log(`[STUDENT LOGIN] Checking Auth for email: ***`);
             
             // Check if user exists in Auth
             let userRecord;
@@ -207,7 +207,7 @@ export async function login(role: "student" | "teacher", identifier: string, cod
                         const emailCheck = await db.collection("users").where("email", "==", email).limit(1).get();
                         if (!emailCheck.empty) {
                         targetMatricula = emailCheck.docs[0].data().matricula;
-                        console.log(`[STUDENT LOGIN] Found existing Firestore user for email ${email}. Matricula: ${targetMatricula}`);
+                        console.log(`[STUDENT LOGIN] Found existing Firestore user. Matricula resolved.`);
                     }
                 }
 
@@ -216,7 +216,7 @@ export async function login(role: "student" | "teacher", identifier: string, cod
                 }
                 
                 // Check if matricula is already taken by another user
-                console.log(`[STUDENT REGISTER] Checking availability of matricula: ${targetMatricula}`);
+                console.log(`[STUDENT REGISTER] Checking availability of matricula: ***`);
                 
                 // NEW: Use limit(1) and error handling to avoid QUOTA EXCEEDED
                 let matriculaCheck;
@@ -239,12 +239,12 @@ export async function login(role: "student" | "teacher", identifier: string, cod
                         const existingUser = matriculaCheck.docs[0].data();
                         
                         if (existingUser.email === email) {
-                             console.warn(`[STUDENT REGISTER] Matricula ${targetMatricula} matches email ${email}. Recreating Auth user.`);
+                             console.warn(`[STUDENT REGISTER] Matricula matches email. Recreating Auth user.`);
                              // Edge case: User deleted from Auth but exists in Firestore. Recreate Auth.
                              // Proceed to create user below.
                         } else if (!existingUser.email && existingUser.status === "PENDING_CLAIM") {
                              // --- CLAIM ACCOUNT FLOW ---
-                             console.log(`[STUDENT REGISTER] Claiming pending account for Matricula ${targetMatricula}`);
+                             console.log(`[STUDENT REGISTER] Claiming pending account.`);
                              const pendingDocId = matriculaCheck.docs[0].id;
                              const resolvedPendingName = resolveStudentDisplayName({
                                 candidates: [existingUser.name],
@@ -310,7 +310,7 @@ export async function login(role: "student" | "teacher", identifier: string, cod
                              return { success: true };
 
                         } else {
-                             console.warn(`[STUDENT REGISTER] Matricula ${targetMatricula} already taken by different email.`);
+                             console.warn(`[STUDENT REGISTER] Matricula already taken by different email.`);
                              return { success: false, message: "Esta matrícula já está cadastrada com outro email. Contate seu professor." };
                         }
                     }
@@ -388,7 +388,7 @@ export async function login(role: "student" | "teacher", identifier: string, cod
                     }
                 } else {
                     const userData = userDoc.data();
-                    console.log(`[STUDENT LOGIN] Firestore Data for ${uid}:`, JSON.stringify(userData));
+                    console.log(`[STUDENT LOGIN] Firestore Data found. Role: ${userData?.role}`);
                     
                     const userRole = userData?.role ? String(userData.role).trim().toUpperCase() : "UNKNOWN";
                     console.log(`[STUDENT LOGIN] Normalized Role: '${userRole}'`);
@@ -579,7 +579,7 @@ export async function loginWithGoogle(idToken: string) {
             return { success: false, message: "Email não fornecido pelo Google." };
         }
 
-        console.log(`[GOOGLE LOGIN] Token verified. UID: ${uid}, Email: ${email}`);
+        console.log(`[GOOGLE LOGIN] Token verified. UID and email resolved.`);
 
         // Check if user exists in Firestore
         const userDoc = await db.collection("users").doc(uid).get();
@@ -594,7 +594,7 @@ export async function loginWithGoogle(idToken: string) {
                 const existingDoc = emailCheck.docs[0];
                 const existingData = existingDoc.data();
                 
-                console.log(`[GOOGLE LOGIN] Linking existing email user ${existingDoc.id} to Google UID ${uid}`);
+                console.log(`[GOOGLE LOGIN] Linking existing email user to Google UID.`);
                 const resolvedExistingName = resolveStudentDisplayName({
                     candidates: [existingData.name, name],
                     matricula: existingData.matricula

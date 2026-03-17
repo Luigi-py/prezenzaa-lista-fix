@@ -3,9 +3,9 @@ import { test, expect } from '@playwright/test';
 test.describe('Material View and Download Control', () => {
     test.setTimeout(60000);
     
-    const teacherEmail = 'teacher@grupoalves.net';
-    const studentEmail = 'leonardo@grupoalves.net';
-    const password = '123456';
+    const teacherEmail = process.env.E2E_TEACHER_EMAIL || 'teacher@demo.com';
+    const studentEmail = process.env.E2E_STUDENT_EMAIL || 'student@demo.com';
+    const password = process.env.E2E_STUDENT_PASSWORD || 'demo123';
     
     const pdfTitle = `PDF Material ${Date.now()}`;
     const linkTitle = `Link Material ${Date.now()}`;

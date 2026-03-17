@@ -169,7 +169,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
                             });
                             student.email = userData?.email || student.email;
                             // UID já está correto (veio do classes.students)
-                            console.log(`[REPORTS] Fallback UID: aluno ${student.matricula} hidratado via UID ${student.uid}`);
+                            console.log(`[REPORTS] Fallback UID: student hydrated via UID.`);
                         }
                     });
                 } catch (uidError) {
@@ -186,7 +186,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
                         candidates: [s.name, originalNames.get(s.matricula)],
                         matricula: s.matricula
                     });
-                    console.log(`[REPORTS] Safety net: nome restaurado para aluno ${s.matricula} a partir do classes.students`);
+                    console.log(`[REPORTS] Safety net: student name restored from classes.students.`);
                 }
             });
 
@@ -201,13 +201,13 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
                         const authUser = await auth.getUser(student.uid);
                         if (authUser.displayName && !isGenericStudentName(authUser.displayName)) {
                             student.name = authUser.displayName;
-                            console.log(`[REPORTS] Auth fallback: nome resolvido para ${student.matricula}: "${authUser.displayName}"`);
+                            console.log(`[REPORTS] Auth fallback: student name resolved via Auth displayName.`);
                         } else if (authUser.email) {
                             // Usar a parte local do email como último recurso antes do genérico
                             const emailName = authUser.email.split("@")[0].replace(/[._]/g, " ").replace(/\b\w/g, c => c.toUpperCase());
                             if (!isGenericStudentName(emailName)) {
                                 student.name = emailName;
-                                console.log(`[REPORTS] Auth email fallback: nome resolvido para ${student.matricula}: "${emailName}"`);
+                                console.log(`[REPORTS] Auth email fallback: student name resolved via email.`);
                             }
                         }
                     } catch {
@@ -335,7 +335,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
                 // eslint-disable-next-line @typescript-eslint/no-explicit-any
                 const student = (students as any[]).find((s: any) => s.matricula === resolved.matricula);
                 if (student && student.uid !== identifier) {
-                    console.log(`[REPORTS] UID corrigido para aluno ${resolved.matricula}: "${student.uid || "vazio"}" → "${identifier}"`);
+                    console.log(`[REPORTS] UID corrected for student.`);
                     student.uid = identifier;
                     // Atualizar diretório com o UID corrigido para consistência no exportSessions
                     registerResolvedStudent(resolvedStudentDirectory, {

@@ -137,17 +137,21 @@ export async function saveAuditReport(filename: string, content: string) {
  */
 export async function sendAuditEmail(to: string, subject: string, body: string, attachmentPath: string) {
     try {
-        // Configure Transporter with provided credentials from ENV
+        // Configure Transporter with credentials from ENV (no hardcoded fallbacks)
+        if (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASS) {
+            console.error("[EMAIL] SMTP_HOST, SMTP_USER, and SMTP_PASS environment variables are required.");
+            return { success: false, error: "SMTP configuration missing" };
+        }
         const transporter = nodemailer.createTransport({
-            host: process.env.SMTP_HOST || "smtpi.prezenzaa.com.br",
+            host: process.env.SMTP_HOST,
             port: Number(process.env.SMTP_PORT) || 587,
-            secure: false, // true for 465, false for other ports
+            secure: false,
             auth: {
-                user: process.env.SMTP_USER || "contato@prezenzaa.com.br",
-                pass: process.env.SMTP_PASS || "Isabelly@2016"
+                user: process.env.SMTP_USER,
+                pass: process.env.SMTP_PASS
             },
             tls: {
-                rejectUnauthorized: false // Helps with self-signed certs if any
+                rejectUnauthorized: false
             }
         });
 
@@ -169,8 +173,8 @@ export async function sendAuditEmail(to: string, subject: string, body: string, 
         return { success: true, messageId: info.messageId };
 
     } catch (error: any) {
-        console.error(`[EMAIL] Failed to send audit email to ${to}:`, error?.message || error);
-        console.error(`[EMAIL] SMTP Config: host=${process.env.SMTP_HOST}, port=${process.env.SMTP_PORT}, user=${process.env.SMTP_USER}`);
+        console.error(`[EMAIL] Failed to send audit email:`, error?.message || error);
+        console.error(`[EMAIL] SMTP Config: host=${process.env.SMTP_HOST ? "set" : "missing"}, port=${process.env.SMTP_PORT || "default"}, user=${process.env.SMTP_USER ? "set" : "missing"}`);
         return { success: false, error: error?.message || String(error) };
     }
 }

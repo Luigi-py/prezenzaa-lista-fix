@@ -11,10 +11,11 @@ test.describe('Fluxo de Autenticação de Professor', () => {
     await expect(page.getByLabel(/senha/i)).toBeVisible();
     await expect(page.getByRole('button', { name: /entrar|login/i })).toBeVisible();
 
-    // 2. Preencher credenciais
-    // Credenciais fornecidas: leoaalvs@gmail.com / 123456789
-    await page.getByLabel(/email/i).fill('leoaalvs@gmail.com');
-    await page.getByLabel(/senha/i).fill('123456789');
+    // 2. Preencher credenciais (from environment variables)
+    const testEmail = process.env.E2E_TEACHER_EMAIL || 'teacher@demo.com';
+    const testPassword = process.env.E2E_TEACHER_PASSWORD || 'demo123';
+    await page.getByLabel(/email/i).fill(testEmail);
+    await page.getByLabel(/senha/i).fill(testPassword);
 
     // 3. Submeter formulário
     await page.getByRole('button', { name: /entrar|login/i }).click();
@@ -34,7 +35,7 @@ test.describe('Fluxo de Autenticação de Professor', () => {
   test('Deve exibir erro para credenciais incorretas', async ({ page }) => {
     await page.goto('/login');
     
-    await page.getByLabel(/email/i).fill('leoaalvs@gmail.com');
+    await page.getByLabel(/email/i).fill(process.env.E2E_TEACHER_EMAIL || 'teacher@demo.com');
     await page.getByLabel(/senha/i).fill('senha_errada_123');
     await page.getByRole('button', { name: /entrar|login/i }).click();
 
